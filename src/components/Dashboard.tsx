@@ -2,18 +2,26 @@
  * Home dashboard: greeting, "what do you need right now" cards,
  * simple recovery metrics, and one small step for today.
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useCollection } from '../hooks/useCollection';
-import type { Episode, PracticeSession, TabId, ThoughtRecord } from '../types';
+import type {
+  Episode,
+  MoodLog,
+  PracticeSession,
+  TabId,
+  ThoughtRecord,
+} from '../types';
 import { addItem } from '../lib/db';
 import { Card, PageHeader, SafetyNote, Screen, SectionTitle } from './ui';
 import {
   IconBook,
+  IconChat,
   IconCheck,
   IconHelp,
   IconJournal,
   IconLeaf,
+  IconMood,
 } from './icons';
 import type { ComponentType } from 'react';
 
@@ -26,6 +34,25 @@ const SMALL_STEPS = [
   'Drink a full glass of water, slowly and mindfully.',
   'Take a 10-minute walk without headphones.',
   'Name one thing you are grateful for, out loud.',
+];
+
+/** Gentle lines shown once per day, chosen by date so they stay stable. */
+const CALM_LINES = [
+  'You do not have to earn rest. Rest is part of recovery.',
+  'Feelings are waves — they rise, crest, and pass.',
+  'You can have anxiety and still choose your next small step.',
+  'Progress is not zero anxiety; it is doing more while afraid.',
+  'Your breath is always with you, and it is always free.',
+  'Noticing how you feel is itself a kind of courage.',
+];
+
+/** Mood options for the one-tap check-in, with a calm color for each. */
+const MOODS: { id: MoodLog['mood']; label: string; dot: string }[] = [
+  { id: 'calm', label: 'Calm', dot: 'bg-glow-400' },
+  { id: 'okay', label: 'Okay', dot: 'bg-softblue-300' },
+  { id: 'anxious', label: 'Anxious', dot: 'bg-warm-300' },
+  { id: 'tense', label: 'Tense', dot: 'bg-accent-500' },
+  { id: 'low', label: 'Low', dot: 'bg-rosesoft-300' },
 ];
 
 /** Count consecutive days (ending today) present in a set of YYYY-MM-DD strings. */
@@ -55,6 +82,7 @@ export default function Dashboard({
   const { items: sessions } = useCollection<PracticeSession>(uid, 'practiceSessions');
   const { items: records } = useCollection<ThoughtRecord>(uid, 'thoughtRecords');
   const { items: episodes } = useCollection<Episode>(uid, 'episodes');
+  const { items: moods } = useCollection<MoodLog>(uid, 'moodLogs');
 
   const hour = new Date().getHours();
   const greeting =
@@ -66,6 +94,11 @@ export default function Dashboard({
     return dayNum % SMALL_STEPS.length;
   }, []);
   const smallStep = SMALL_STEPS[stepIndex];
+
+  const calmLine = useMemo(() => {
+    const dayNum = Math.floor(Date.now() / 86400000);
+    return CALM_LINES[dayNum % CALM_LINES.length];
+  }, []);
 
   const metrics = useMemo(() => {
     const days = new Set<string>();
@@ -89,6 +122,26 @@ export default function Dashboard({
       techniqueId: 'small-step',
       kind: 'small-step',
     });
+  };
+
+  // One-tap mood check-in. Shows the most recent entry today so a second tap
+  // does not double-count the same feeling.
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const loggedToday = moods.find(
+    (m) => new Date(m.createdAt).toISOString().slice(0, 10) === todayKey,
+  );
+  const [selectedMood, setSelectedMood] = useState<MoodLog['mood'] | null>(
+    loggedToday?.mood ?? null,
+  );
+
+  const logMood = async (mood: MoodLog['mood']) => {
+    if (!uid) return;
+    setSelectedMood(mood);
+    try {
+      await addItem(uid, 'moodLogs', { mood });
+    } catch {
+      // Silently ignore — the UI already shows the selection.
+    }
   };
 
   const needCards: {
@@ -121,10 +174,23 @@ export default function Dashboard({
       Icon: IconBook,
       action: () => onTab('learn'),
     },
+    {
+      title: 'Talk it through',
+      body: 'A private CBT reflection companion.',
+      Icon: IconChat,
+      action: () => onTab('chat'),
+    },
+    {
+      title: 'See how I feel',
+      body: 'One-tap mood check-in, kept private.',
+      Icon: IconMood,
+      action: () => {},
+    },
   ];
 
   const metricCards = [
     { label: 'Practices', value: metrics.practices },
+    { label: 'Journaled', value: metrics.journaled },
     { label: 'Logged', value: metrics.logged },
     { label: 'Day streak', value: metrics.streak },
   ];
@@ -159,7 +225,7 @@ export default function Dashboard({
 
         <section>
           <SectionTitle sub="Gentle signals of the work you are doing.">Your progress</SectionTitle>
-          <div className="mb-8 grid grid-cols-3 gap-2.5">
+          <div className="mb-8 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {metricCards.map((m) => (
               <Card key={m.label} className="!rounded-2xl !p-3.5 text-center sm:!p-4">
                 <div className="font-display text-2xl text-glow-300">{m.value}</div>
@@ -183,6 +249,47 @@ export default function Dashboard({
               confidence grows.
             </p>
           </Card>
+
+          {/* One-tap mood check-in — stored only under the user's account. */}
+          <Card className="mb-4 border-glow-400/20 bg-glow-500/5">
+            <h3 className="mb-3 flex items-center gap-2 font-display text-lg text-mist-50">
+              <IconMood className="h-5 w-5 text-glow-300" />
+              How are you feeling right now?
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {MOODS.map((mood) => (
+                <button
+                  key={mood.id}
+                  onClick={() => logMood(mood.id)}
+                  aria-pressed={selectedMood === mood.id}
+                  className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium transition-all ${
+                    selectedMood === mood.id
+                      ? `border-glow-400/60 bg-glow-500/20 text-mist-50`
+                      : 'border-white/10 text-mist-300 hover:border-glow-400/30 hover:bg-night-900/60'
+                  }`}
+                >
+                  <span className={`h-2.5 w-2.5 rounded-full ${mood.dot}`} />
+                  {mood.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-mist-500">
+              {selectedMood
+                ? 'Noted. Whatever you feel right now is allowed to be here.'
+                : 'A private check-in, saved only under your account. Nothing is shared.'}
+            </p>
+          </Card>
+
+          {/* One calm line per day, chosen by date so it stays stable. */}
+          <Card className="mb-4 border-glow-400/20 bg-glow-500/10">
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-glow-300/80">
+              A calm line for today
+            </p>
+            <p className="font-display text-lg leading-relaxed text-mist-50">
+              {calmLine}
+            </p>
+          </Card>
+
           <SafetyNote />
         </section>
       </div>

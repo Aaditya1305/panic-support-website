@@ -31,6 +31,16 @@ function formatDateTime(ts: number): string {
   });
 }
 
+/** Friendly prompt starters shown when the chat is empty. */
+const CHAT_STARTERS = [
+  'I feel panicky right now',
+  'My heart is racing and I am scared',
+  'I keep worrying something bad will happen',
+  'Help me challenge an anxious thought',
+  'I avoided something today because of fear',
+  'Teach me a calming exercise',
+];
+
 const SYSTEM_PROMPT = `You are a supportive CBT (cognitive behavioral therapy) reflection companion inside a personal panic-disorder support app. Your role:
 
 - Help the user examine anxious thoughts: ask about the situation, the automatic thought, evidence for and against it, and alternative interpretations.
@@ -209,11 +219,27 @@ export default function AIChat({
       <div className="mb-4 flex-1 space-y-3">
         <div className="max-h-[55dvh] min-h-[35dvh] space-y-3 overflow-y-auto rounded-3xl border border-white/5 bg-night-900/30 p-3 sm:p-5">
           {sortedMessages.length === 0 && !loading && (
-            <EmptyState
-              icon={<IconChat className="w-5 h-5" />}
-              title="How are you feeling right now?"
-              body="Tell me what is on your mind, and we will look at it together — one small step at a time."
-            />
+            <div className="text-center">
+              <EmptyState
+                icon={<IconChat className="w-5 h-5" />}
+                title="How are you feeling right now?"
+                body="Tell me what is on your mind, and we will look at it together — one small step at a time."
+              />
+              {hasKey && (
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {CHAT_STARTERS.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setInput(s)}
+                      className="rounded-full border border-glow-400/25 bg-glow-500/10 px-3.5 py-1.5 text-xs font-medium text-glow-300 hover:bg-glow-500/20"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
           {loading && sortedMessages.length === 0 && (
             <div className="flex justify-center py-6">

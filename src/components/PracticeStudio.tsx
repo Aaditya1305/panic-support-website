@@ -14,7 +14,7 @@ import {
   type TechniqueCategory,
 } from '../data/techniques';
 import { Card, Chip, EmptyState, PageHeader, SafetyNote, Screen, SectionTitle } from './ui';
-import { IconLeaf, IconHeadphones } from './icons';
+import { IconLeaf, IconHeadphones, IconSearch } from './icons';
 
 function dayKey(date: Date) {
   const year = date.getFullYear();
@@ -160,16 +160,21 @@ export default function PracticeStudio() {
   );
 
   const [filter, setFilter] = useState<TechniqueCategory | 'all'>('all');
+  const [search, setSearch] = useState('');
   const [openSteps, setOpenSteps] = useState<string | null>(null);
   const [trackingError, setTrackingError] = useState('');
 
-  const filtered = useMemo(
-    () =>
-      filter === 'all'
-        ? TECHNIQUES
-        : TECHNIQUES.filter((t) => t.category === filter),
-    [filter],
-  );
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const base = filter === 'all'
+      ? TECHNIQUES
+      : TECHNIQUES.filter((t) => t.category === filter);
+    return q
+      ? base.filter((t) =>
+          `${t.name} ${t.short} ${t.steps.join(' ')}`.toLowerCase().includes(q),
+        )
+      : base;
+  }, [filter, search]);
 
   // Sessions grouped by technique for tracking
   const sessionsByTechnique = useMemo(() => {
@@ -248,6 +253,18 @@ export default function PracticeStudio() {
         </p>
       )}
 
+      {/* Quick search box for techniques and meditations */}
+      <label className="relative mb-4 block">
+        <span className="sr-only">Search techniques</span>
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search techniques…"
+          className="w-full !py-3 pl-10 pr-4 text-sm rounded-2xl border border-white/10 bg-night-900/70 text-mist-100 placeholder:text-mist-600 focus:border-glow-400/40 focus:outline-none"
+        />
+        <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-500" />
+      </label>
+
       <div className="flex gap-2 overflow-x-auto pb-3 mb-4 -mx-4 px-4">
         {TECHNIQUE_CATEGORIES.map((c) => (
           <Chip
@@ -262,7 +279,15 @@ export default function PracticeStudio() {
 
       {filtered.length === 0 && (
         <Card>
-          <EmptyState icon={<IconLeaf className="w-5 h-5" />} title="Nothing here" body="Try another category." />
+          <EmptyState
+            icon={<IconLeaf className="w-5 h-5" />}
+            title="Nothing matches"
+            body={
+              search
+                ? `No techniques found for “${search.trim()}”. Try a different word or clear the search.`
+                : 'Try another category.'
+            }
+          />
         </Card>
       )}
 

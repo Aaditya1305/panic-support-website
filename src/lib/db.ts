@@ -17,7 +17,11 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 
-/** Every collection used by the app (for export + delete-all). */
+/**
+ * Every collection used by the app (for export + delete-all).
+ * Keep this list in sync when a component starts writing to a new
+ * `users/{uid}/<collection>` path, so exports and wipes include it.
+ */
 export const USER_COLLECTIONS = [
   'thoughtRecords',
   'episodes',
@@ -28,6 +32,10 @@ export const USER_COLLECTIONS = [
   'chatMessages',
   'plans',
   'copingCards',
+  'moodLogs',
+  // Account-synced AI settings (opt-in). Included so "delete all my data"
+  // also removes a synced OpenRouter key from Firestore.
+  'settings',
 ] as const;
 
 const userCol = (uid: string, name: string) =>

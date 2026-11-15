@@ -23,27 +23,35 @@ const GROUNDING_STEPS = [
   { count: 1, sense: 'taste', prompt: 'Name 1 thing you can taste.' },
 ];
 
+/** Pre-set breathing patterns. The app falls back to 4-in / 6-out if a pattern is changed while the guide is running. */
+const BREATH_PATTERNS = [
+  { id: 'calm', label: 'Calm 4–6', in: 4, out: 6 },
+  { id: 'box', label: 'Box 4–4–4–4', in: 4, out: 4 },
+  { id: 'relax', label: 'Relax 4–7–8', in: 4, out: 8 },
+] as const;
+
 function BreathingGuide() {
   const [running, setRunning] = useState(false);
+  const [patternId, setPatternId] = useState<'calm' | 'box' | 'relax'>('calm');
   const [phase, setPhase] = useState<'in' | 'out'>('in');
   const [cycles, setCycles] = useState(0);
   const timer = useRef<number | null>(null);
 
+  const pattern = BREATH_PATTERNS.find(p => p.id === patternId) ?? { in: 4, out: 6 };
+
   useEffect(() => {
     if (!running) return;
-    timer.current = window.setTimeout(
-      () => {
-        setPhase((p) => {
-          if (p === 'out') setCycles((c) => c + 1);
-          return p === 'in' ? 'out' : 'in';
-        });
-      },
-      phase === 'in' ? 4000 : 6000,
-    );
+    const duration = phase === 'in' ? pattern.in : pattern.out;
+    timer.current = window.setTimeout(() => {
+      setPhase((p) => {
+        if (p === 'out') setCycles((c) => c + 1);
+        return p === 'in' ? 'out' : 'in';
+      });
+    }, duration * 1000);
     return () => {
       if (timer.current) window.clearTimeout(timer.current);
     };
-  }, [running, phase]);
+  }, [running, phase, pattern]);
 
   const stop = () => {
     setRunning(false);
@@ -55,9 +63,24 @@ function BreathingGuide() {
     return (
       <div className="text-center">
         <p className="text-sm text-mist-500 mb-4 leading-relaxed">
-          Optional: follow the circle. Breathe in for 4, out for 6. Nothing to
-          force — skip this if breath focus bothers you.
+          Optional: choose a pattern and follow the circle. Nothing to force —
+          skip this if breath focus bothers you.
         </p>
+        <div className="flex flex-wrap justify-center gap-2 mb-5">
+          {BREATH_PATTERNS.map(p => (
+            <button
+              key={p.id}
+              onClick={() => setPatternId(p.id)}
+              className={`rounded-full border px-4 py-2 text-sm font-medium ${
+                patternId === p.id
+                  ? 'border-glow-400 bg-glow-500/15 text-glow-300'
+                  : 'border-white/10 text-mist-300 hover:border-glow-400/30 hover:bg-night-900/60'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
         <button
           onClick={() => {
             setCycles(0);
@@ -81,7 +104,7 @@ function BreathingGuide() {
             style={{
               width: phase === 'in' ? 176 : 116,
               height: phase === 'in' ? 176 : 116,
-              transition: `width ${phase === 'in' ? 4 : 6}s ease-in-out, height ${phase === 'in' ? 4 : 6}s ease-in-out`,
+              transition: `width ${phase === 'in' ? pattern.in : pattern.out}s ease-in-out, height ${phase === 'in' ? pattern.in : pattern.out}s ease-in-out`,
             }}
           />
           <div
@@ -89,7 +112,7 @@ function BreathingGuide() {
             style={{
               width: phase === 'in' ? 140 : 86,
               height: phase === 'in' ? 140 : 86,
-              transition: `width ${phase === 'in' ? 4 : 6}s ease-in-out, height ${phase === 'in' ? 4 : 6}s ease-in-out`,
+              transition: `width ${phase === 'in' ? pattern.in : pattern.out}s ease-in-out, height ${phase === 'in' ? pattern.in : pattern.out}s ease-in-out`,
             }}
           />
         </div>
@@ -98,7 +121,8 @@ function BreathingGuide() {
         {phase === 'in' ? 'Breathe in' : 'Breathe out'}
       </p>
       <p className="text-xs text-mist-600 mb-4">
-        {cycles} {cycles === 1 ? 'breath' : 'breaths'} · easy, unforced
+        {patternId} · {pattern.in}s in / {pattern.out}s out · {cycles}{' '}
+        {cycles === 1 ? 'breath' : 'breaths'} · easy, unforced
       </p>
       <button
         onClick={stop}

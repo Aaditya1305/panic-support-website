@@ -221,3 +221,24 @@ export function IconHeadphones({ className }: { className?: string }) {
     </Icon>
   );
 }
+
+/** A gentle face used by the one-tap mood check-in. */
+export function IconMood({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8.5 14.5c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2" />
+      <path d="M9.3 9.5h.01M14.7 9.5h.01" />
+    </Icon>
+  );
+}
+
+/** Magnifier used by the technique search field. */
+export function IconSearch({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4 4" />
+    </Icon>
+  );
+}

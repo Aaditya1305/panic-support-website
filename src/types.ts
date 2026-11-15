@@ -78,6 +78,12 @@ export interface CopingCard {
   updatedAt: number;
 }
 
+/** A one-tap mood check-in recorded from the dashboard. */
+export interface MoodLog {
+  mood: 'calm' | 'okay' | 'anxious' | 'tense' | 'low';
+  createdAt: number;
+}
+
 /** Firestore document with its id attached (used by the useCollection hook). */
 export type WithId<T> = T & { id: string };
 
