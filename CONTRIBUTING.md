@@ -26,6 +26,15 @@ Thank you for your interest in contributing to this project! Every thoughtful im
 3. Run `npm run build` (and any relevant checks) to make sure TypeScript and Vite build cleanly.
 4. Open a Pull Request against `main` with a clear summary of what changed and why, and reference the related issue (e.g., `Closes #1`).
 
+## Reporting Bugs and Suggesting Features
+
+Not sure how to fix something yourself? Opening an issue is just as useful as opening a pull request. Please use the [Issues](https://github.com/hasan2733/panic-support-website/issues) tab for both:
+
+- **Bug reports** — describe what happened, what you expected instead, and the browser and device you were using. A screenshot helps if the problem is visual.
+- **Feature suggestions** — describe the problem you would like the app to help with and roughly how you imagine it working.
+
+If an issue already covers your topic, add a comment there instead of opening a duplicate. Small issues labeled `good first issue` are a good place to start if you would like to contribute code.
+
 ## Important Note
 
 This application provides self-help grounding tools and CBT-inspired tracking logs, **not medical advice or emergency care**. Please keep UI copy calm, non-judgmental, and supportive, and avoid adding diagnostic claims or clinical recommendations.
