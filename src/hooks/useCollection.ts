@@ -2,9 +2,8 @@
  * useCollection — live Firestore subscription for one per-user collection.
  * Returns the documents in chronological order (oldest first) plus a loading flag.
  */
-import { onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
-import { collection } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import type { WithId } from '../types';
 
