@@ -35,7 +35,8 @@ function readAppearance(): Pick<Appearance, 'theme' | 'fontSize'> {
   } catch {
     // Invalid or unavailable local preferences fall back to the accessible defaults.
   }
-  return { theme: 'day', fontSize: 'normal' };
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return { theme: prefersDark ? 'night' : 'day', fontSize: 'normal' };
 }
 
 export function AppearanceProvider({ children }: { children: ReactNode }) {
