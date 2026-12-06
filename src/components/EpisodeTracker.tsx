@@ -57,11 +57,14 @@ export default function EpisodeTracker() {
     useState<EpisodeClassification>('unsure');
   const [minutes, setMinutes] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const toggleSymptom = (s: string) =>
+  const toggleSymptom = (s: string) => {
+    setError(null);
     setSymptoms((prev) =>
       prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s],
     );
+  };
 
   const reset = () => {
     setSymptoms([]);
@@ -70,11 +73,17 @@ export default function EpisodeTracker() {
     setAfterwards('');
     setClassification('unsure');
     setMinutes('');
+    setError(null);
     setShowForm(false);
   };
 
   const save = async () => {
     if (!uid) return;
+    if (symptoms.length === 0 && context.trim() === '') {
+      setError('Please select at least one symptom or enter a brief context before saving.');
+      return;
+    }
+    setError(null);
     setBusy(true);
     try {
       const mins = minutes.trim() === '' ? null : Number(minutes);
@@ -173,7 +182,10 @@ export default function EpisodeTracker() {
             <textarea
               rows={2}
               value={context}
-              onChange={(e) => setContext(e.target.value)}
+              onChange={(e) => {
+                setError(null);
+                setContext(e.target.value);
+              }}
               placeholder="e.g. On the bus, on the way to work…"
             />
           </Field>
@@ -225,6 +237,12 @@ export default function EpisodeTracker() {
               placeholder="e.g. 15"
             />
           </Field>
+
+          {error && (
+            <p role="alert" className="text-xs text-rose-300 mb-2">
+              {error}
+            </p>
+          )}
 
           <div className="flex gap-2 mt-2">
             <GhostButton onClick={reset}>Cancel</GhostButton>
