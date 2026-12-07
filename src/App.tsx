@@ -3,25 +3,43 @@
  * and a floating "need help now" button visible on every screen.
  * Also listens for emergency alert events.
  */
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AuthScreen from './components/AuthScreen';
 import Dashboard from './components/Dashboard';
 import EpisodeTracker from './components/EpisodeTracker';
 import FaithCorner from './components/FaithCorner';
 import LearningLibrary from './components/LearningLibrary';
-import PanicMode from './components/PanicMode';
 import PracticeStudio from './components/PracticeStudio';
 import Settings from './components/Settings';
 import TabBar from './components/TabBar';
-import AIChat from './components/AIChat';
 import ThoughtJournal from './components/ThoughtJournal';
 import { AppearanceProvider } from './context/AppearanceContext';
 import { IconGround, IconHelp } from './components/icons';
 import { LogoMark } from './components/ui';
 import type { MoreView, TabId } from './types';
-import { EmergencyMap } from './components/EmergencyMap';
 import { EmergencyNotification } from './components/EmergencyNotification';
+
+// Heavier, less frequently visited screens are split into their own chunks
+// and only downloaded the first time they are opened.
+const PanicMode = lazy(() => import('./components/PanicMode'));
+const AIChat = lazy(() => import('./components/AIChat'));
+const EmergencyMap = lazy(() =>
+  import('./components/EmergencyMap').then((m) => ({ default: m.EmergencyMap })),
+);
+
+function LoadingFallback() {
+  return (
+    <div className="min-h-dvh flex items-center justify-center">
+      <div className="text-center">
+        <div className="flex justify-center mb-4">
+          <LogoMark size="lg" />
+        </div>
+        <p className="text-mist-500 text-sm">Settling into your space…</p>
+      </div>
+    </div>
+  );
+}
 
 function Shell() {
   const { user, loading, authError } = useAuth();
@@ -43,16 +61,7 @@ function Shell() {
   }, []);
 
   if (loading) {
-    return (
-      <div className="min-h-dvh flex items-center justify-center">
-        <div className="text-center">
-          <div className="flex justify-center mb-4">
-            <LogoMark size="lg" />
-          </div>
-          <p className="text-mist-500 text-sm">Settling into your space…</p>
-        </div>
-      </div>
-    );
+    return <LoadingFallback />;
   }
 
   if (!user) {
@@ -110,7 +119,7 @@ function Shell() {
 
   return (
     <div className={`min-h-dvh transition-[padding] ${navExpanded ? 'lg:pl-64' : 'lg:pl-20'}`}>
-      {renderTab()}
+      <Suspense fallback={<LoadingFallback />}>{renderTab()}</Suspense>
 
       <button
         type="button"
@@ -151,13 +160,21 @@ function Shell() {
       />
 
       {panicOpen && (
-        <PanicMode
-          onClose={() => setPanicOpen(false)}
-          onLogEpisode={() => {
-            setPanicOpen(false);
-            goMore('episodes');
-          }}
-        />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-night-950/95">
+              <LoadingFallback />
+            </div>
+          }
+        >
+          <PanicMode
+            onClose={() => setPanicOpen(false)}
+            onLogEpisode={() => {
+              setPanicOpen(false);
+              goMore('episodes');
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );
