@@ -360,6 +360,7 @@ export default function Settings() {
               onChange={(e) => setKey(e.target.value)}
               placeholder="sk-or-v1-…"
               autoComplete="off"
+              aria-label="OpenRouter API key"
             />
             <button
               onClick={saveKey}
@@ -403,6 +404,7 @@ export default function Settings() {
                 sync ? 'bg-glow-400 border-glow-400' : 'bg-night-700 border-white/10'
               }`}
               aria-pressed={sync}
+              aria-label="Sync AI chat settings across devices"
             >
               <span
                 className={`absolute top-0.5 h-6 w-6 rounded-full bg-night-950 transition-transform ${
@@ -451,7 +453,7 @@ export default function Settings() {
           />
         </Field>
         <PrimaryButton onClick={savePlan}>Save safety plan</PrimaryButton>
-        {planMsg && <p className="text-sm text-glow-300 mt-2">{planMsg}</p>}
+        {planMsg && <p role="status" className="text-sm text-glow-300 mt-2">{planMsg}</p>}
       </Card>
 
       {/* Profile */}
@@ -515,7 +517,7 @@ export default function Settings() {
         </p>
         <div className="space-y-2">
           <GhostButton onClick={doExport}>Export all data (JSON)</GhostButton>
-          {exportMsg && <p className="text-sm text-glow-300">{exportMsg}</p>}
+          {exportMsg && <p role="status" className="text-sm text-glow-300">{exportMsg}</p>}
           {!confirmWipe ? (
             <GhostButton danger onClick={() => setConfirmWipe(true)}>
               Delete all my data…
