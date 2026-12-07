@@ -25,27 +25,45 @@ const GROUNDING_STEPS = [
 
 /** Pre-set breathing patterns. The app falls back to 4-in / 6-out if a pattern is changed while the guide is running. */
 const BREATH_PATTERNS = [
-  { id: 'calm', label: 'Calm 4–6', in: 4, out: 6 },
-  { id: 'box', label: 'Box 4–4–4–4', in: 4, out: 4 },
-  { id: 'relax', label: 'Relax 4–7–8', in: 4, out: 8 },
+  { id: 'calm', label: 'Calm 4–6', in: 4, hold: 0, out: 6, rest: 0 },
+  { id: 'box', label: 'Box 4–4–4–4', in: 4, hold: 4, out: 4, rest: 4 },
+  { id: 'relax', label: 'Relax 4–7–8', in: 4, hold: 7, out: 8, rest: 0 },
 ] as const;
+
+type Phase = 'in' | 'hold' | 'out' | 'rest';
+
+const PHASE_ORDER: readonly Phase[] = ['in', 'hold', 'out', 'rest'];
 
 function BreathingGuide() {
   const [running, setRunning] = useState(false);
   const [patternId, setPatternId] = useState<'calm' | 'box' | 'relax'>('calm');
-  const [phase, setPhase] = useState<'in' | 'out'>('in');
+  const [phase, setPhase] = useState<Phase>('in');
   const [cycles, setCycles] = useState(0);
   const timer = useRef<number | null>(null);
 
-  const pattern = BREATH_PATTERNS.find(p => p.id === patternId) ?? { in: 4, out: 6 };
+  const pattern = BREATH_PATTERNS.find(p => p.id === patternId) ?? BREATH_PATTERNS[0];
+
+  const durationOf = (p: Phase): number =>
+    p === 'in' ? pattern.in : p === 'hold' ? pattern.hold : p === 'out' ? pattern.out : pattern.rest;
+
+  // The next phase in the cycle, skipping any phase whose duration is zero.
+  const nextPhase = (p: Phase): Phase => {
+    const start = PHASE_ORDER.indexOf(p);
+    for (let step = 1; step <= PHASE_ORDER.length; step += 1) {
+      const candidate = PHASE_ORDER[(start + step) % PHASE_ORDER.length];
+      if (durationOf(candidate) > 0) return candidate;
+    }
+    return 'in';
+  };
 
   useEffect(() => {
     if (!running) return;
-    const duration = phase === 'in' ? pattern.in : pattern.out;
+    const duration = durationOf(phase);
     timer.current = window.setTimeout(() => {
       setPhase((p) => {
-        if (p === 'out') setCycles((c) => c + 1);
-        return p === 'in' ? 'out' : 'in';
+        const next = nextPhase(p);
+        if (next === 'in') setCycles((c) => c + 1);
+        return next;
       });
     }, duration * 1000);
     return () => {
@@ -102,26 +120,28 @@ function BreathingGuide() {
           <div
             className="absolute rounded-full bg-glow-400/10"
             style={{
-              width: phase === 'in' ? 176 : 116,
-              height: phase === 'in' ? 176 : 116,
-              transition: `width ${phase === 'in' ? pattern.in : pattern.out}s ease-in-out, height ${phase === 'in' ? pattern.in : pattern.out}s ease-in-out`,
+              width: phase === 'in' || phase === 'hold' ? 176 : 116,
+              height: phase === 'in' || phase === 'hold' ? 176 : 116,
+              transition: `width ${durationOf(phase)}s ease-in-out, height ${durationOf(phase)}s ease-in-out`,
             }}
           />
           <div
             className="rounded-full bg-glow-400/20 border border-glow-300/50 shadow-[0_0_40px_rgba(125,206,180,0.25)]"
             style={{
-              width: phase === 'in' ? 140 : 86,
-              height: phase === 'in' ? 140 : 86,
-              transition: `width ${phase === 'in' ? pattern.in : pattern.out}s ease-in-out, height ${phase === 'in' ? pattern.in : pattern.out}s ease-in-out`,
+              width: phase === 'in' || phase === 'hold' ? 140 : 86,
+              height: phase === 'in' || phase === 'hold' ? 140 : 86,
+              transition: `width ${durationOf(phase)}s ease-in-out, height ${durationOf(phase)}s ease-in-out`,
             }}
           />
         </div>
       </div>
       <p className="font-display text-2xl text-mist-50 mb-1">
-        {phase === 'in' ? 'Breathe in' : 'Breathe out'}
+        {phase === 'in' ? 'Breathe in' : phase === 'hold' ? 'Hold' : phase === 'out' ? 'Breathe out' : 'Rest'}
       </p>
       <p className="text-xs text-mist-600 mb-4">
-        {patternId} · {pattern.in}s in / {pattern.out}s out · {cycles}{' '}
+        {patternId} · {pattern.in}s in
+        {pattern.hold > 0 ? ` / ${pattern.hold}s hold` : ''} / {pattern.out}s out
+        {pattern.rest > 0 ? ` / ${pattern.rest}s rest` : ''} · {cycles}{' '}
         {cycles === 1 ? 'breath' : 'breaths'} · easy, unforced
       </p>
       <button
