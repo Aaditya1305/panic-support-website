@@ -2,17 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Card, Field, GhostButton, PrimaryButton } from './ui';
 import { IconClose, IconGround, IconHeart, IconSend } from './icons';
+import { PANIC_SYMPTOMS } from '../data/symptoms';
 
-const SYMPTOMS = [
-  'Racing heart / palpitations',
-  'Shortness of breath',
-  'Chest pain or tightness',
-  'Dizziness or lightheadedness',
-  'Trembling or shaking',
-  'Nausea or stomach upset',
-  'Sweating or chills',
-  'Feeling detached or unreal',
-];
+const SYMPTOMS: string[] = [...PANIC_SYMPTOMS, 'Feeling detached or unreal'];
 
 interface EmergencyContact {
   name: string;

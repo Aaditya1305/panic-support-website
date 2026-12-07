@@ -23,19 +23,10 @@ import {
   fmtDateTime,
 } from './ui';
 import { IconChart } from './icons';
+import { PANIC_SYMPTOMS } from '../data/symptoms';
 
-const SYMPTOMS = [
-  'Racing or pounding heart',
-  'Shortness of breath',
-  'Dizziness or lightheadedness',
-  'Chest tightness or pain',
-  'Sweating',
-  'Trembling or shaking',
-  'Nausea or stomach upset',
-  'Fear of dying',
-  'Fear of losing control',
-  'Numbness or tingling',
-];
+// The shared list plus the episode-only symptoms, which stay on this screen alone.
+const SYMPTOMS = [...PANIC_SYMPTOMS, 'Fear of dying', 'Fear of losing control', 'Numbness or tingling'];
 
 const CLASSIFICATIONS: { id: EpisodeClassification; label: string; hint: string }[] = [
   { id: 'yes', label: 'Yes, it was panic', hint: 'The fear peaked and passed; nothing catastrophic happened.' },
