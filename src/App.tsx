@@ -48,6 +48,7 @@ function Shell() {
   const [moreView, setMoreView] = useState<MoreView>(null);
   const [navExpanded, setNavExpanded] = useState(true);
   const [panicOpen, setPanicOpen] = useState(false);
+  const [guestPanicOpen, setGuestPanicOpen] = useState(false);
   const [showEmergencyAlert, setShowEmergencyAlert] = useState(false);
 
   useEffect(() => {
@@ -65,7 +66,25 @@ function Shell() {
   }
 
   if (!user) {
-    return <AuthScreen startupError={authError} />;
+    return (
+      <>
+        <AuthScreen
+          startupError={authError}
+          onGuestHelp={() => setGuestPanicOpen(true)}
+        />
+        {guestPanicOpen && (
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-50 bg-night-950/95">
+                <LoadingFallback />
+              </div>
+            }
+          >
+            <PanicMode guest onClose={() => setGuestPanicOpen(false)} />
+          </Suspense>
+        )}
+      </>
+    );
   }
 
   const goTab = (t: TabId) => {
