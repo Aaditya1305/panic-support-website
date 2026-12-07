@@ -39,6 +39,12 @@ export default function EpisodeTracker() {
   const uid = user?.uid ?? null;
   const { items, loading } = useCollection<Episode>(uid, 'episodes');
 
+  // The hook returns documents oldest-first; show history newest-first
+  // without mutating the hook's array. The id tie-breaker keeps the order stable.
+  const newestFirst = [...items].sort(
+    (a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id),
+  );
+
   const [showForm, setShowForm] = useState(false);
   const [symptoms, setSymptoms] = useState<string[]>([]);
   const [intensity, setIntensity] = useState(7);
@@ -257,7 +263,7 @@ export default function EpisodeTracker() {
         </Card>
       ) : (
         <div className="space-y-3">
-          {items.map((e) => (
+          {newestFirst.map((e) => (
             <Card key={e.id}>
               <div className="flex items-center justify-between mb-2">
                 <p className="text-xs text-mist-600">{fmtDateTime(e.createdAt)}</p>

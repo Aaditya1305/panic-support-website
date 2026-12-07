@@ -94,6 +94,12 @@ export default function FaithCorner() {
   const uid = user?.uid ?? null;
   const { items } = useCollection<FaithNote>(uid, 'faithNotes');
 
+  // The hook returns documents oldest-first; show the journal newest-first
+  // without mutating the hook's array. The id tie-breaker keeps the order stable.
+  const newestFirst = [...items].sort(
+    (a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id),
+  );
+
   const [text, setText] = useState('');
   const [kind, setKind] = useState<'gratitude' | 'note'>('gratitude');
   const [busy, setBusy] = useState(false);
@@ -114,8 +120,8 @@ export default function FaithCorner() {
     await deleteItem(uid, 'faithNotes', id);
   };
 
-  const gratitude = items.filter((i) => i.kind === 'gratitude');
-  const notes = items.filter((i) => i.kind === 'note');
+  const gratitude = newestFirst.filter((i) => i.kind === 'gratitude');
+  const notes = newestFirst.filter((i) => i.kind === 'note');
 
   return (
     <Screen>
