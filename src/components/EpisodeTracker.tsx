@@ -80,17 +80,21 @@ export default function EpisodeTracker() {
       setError('Please select at least one symptom or enter a brief context before saving.');
       return;
     }
+    const mins = minutes.trim() === '' ? null : Number(minutes);
+    if (mins !== null && (!Number.isInteger(mins) || mins < 0 || mins > 1440)) {
+      setError('Minutes until you felt normal must be a whole number from 0 to 1440.');
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
-      const mins = minutes.trim() === '' ? null : Number(minutes);
       await addItem(uid, 'episodes', {
         symptoms,
         intensity,
         context: context.trim(),
         afterwards: afterwards.trim(),
         classification,
-        minutesToNormal: Number.isFinite(mins) ? mins : null,
+        minutesToNormal: mins,
       });
       reset();
     } finally {
@@ -229,8 +233,13 @@ export default function EpisodeTracker() {
             <input
               type="number"
               min={0}
+              max={1440}
+              step={1}
               value={minutes}
-              onChange={(e) => setMinutes(e.target.value)}
+              onChange={(e) => {
+                setError(null);
+                setMinutes(e.target.value);
+              }}
               placeholder="e.g. 15"
             />
           </Field>
