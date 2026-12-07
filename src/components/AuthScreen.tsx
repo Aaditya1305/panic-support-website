@@ -9,8 +9,11 @@ type Mode = 'signin' | 'signup' | 'reset';
 
 export default function AuthScreen({
   startupError,
+  onGuestHelp,
 }: {
   startupError?: string | null;
+  /** Opens guest Panic Mode — calming tools without an account. */
+  onGuestHelp?: () => void;
 }) {
   const { signIn, signUp, resetPassword } = useAuth();
   const [mode, setMode] = useState<Mode>('signin');
@@ -169,6 +172,16 @@ export default function AuthScreen({
             )}
           </div>
         </Card>
+
+        {onGuestHelp && (
+          <button
+            type="button"
+            onClick={onGuestHelp}
+            className="mt-5 w-full rounded-2xl border border-glow-400/30 bg-glow-400/10 px-4 py-3.5 text-sm font-medium text-glow-200 transition hover:bg-glow-400/20"
+          >
+            I need help now — open a calm space without an account
+          </button>
+        )}
 
         <SafetyNote />
       </div>

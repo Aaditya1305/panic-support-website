@@ -216,9 +216,12 @@ function GroundingWalkthrough() {
 export default function PanicMode({
   onClose,
   onLogEpisode,
+  guest = false,
 }: {
   onClose: () => void;
-  onLogEpisode: () => void;
+  onLogEpisode?: () => void;
+  /** Signed-out visitors get calming content only — nothing personal, nothing saved. */
+  guest?: boolean;
 }) {
   const { user } = useAuth();
   const [card, setCard] = useState<CopingCard>(DEFAULT_CARD);
@@ -276,15 +279,17 @@ export default function PanicMode({
               <IconJournal className="w-4 h-4 text-glow-300" />
               My coping card
             </h2>
-            <button
-              className="text-xs text-glow-300"
-              onClick={() => {
-                setDraft(card.steps);
-                setEditing(!editing);
-              }}
-            >
-              {editing ? 'Cancel' : 'Edit'}
-            </button>
+            {!guest && (
+              <button
+                className="text-xs text-glow-300"
+                onClick={() => {
+                  setDraft(card.steps);
+                  setEditing(!editing);
+                }}
+              >
+                {editing ? 'Cancel' : 'Edit'}
+              </button>
+            )}
           </div>
           {editing ? (
             <>
@@ -334,14 +339,23 @@ export default function PanicMode({
           </p>
         </Card>
 
-        <Card>
-          <h2 className="font-display text-lg text-mist-50 mb-2">Afterwards</h2>
-          <p className="text-sm text-mist-500 mb-4 leading-relaxed">
-            When you feel ready, logging what happened helps you spot patterns
-            — and notice the times the feared catastrophe did not happen.
+        {!guest && (
+          <Card>
+            <h2 className="font-display text-lg text-mist-50 mb-2">Afterwards</h2>
+            <p className="text-sm text-mist-500 mb-4 leading-relaxed">
+              When you feel ready, logging what happened helps you spot patterns
+              — and notice the times the feared catastrophe did not happen.
+            </p>
+            <PrimaryButton onClick={onLogEpisode}>Log this episode</PrimaryButton>
+          </Card>
+        )}
+
+        {guest && (
+          <p className="text-center text-xs text-mist-600 leading-relaxed">
+            Guest mode shows calming tools only — nothing is saved. Closing
+            this space returns to the sign-in screen.
           </p>
-          <PrimaryButton onClick={onLogEpisode}>Log this episode</PrimaryButton>
-        </Card>
+        )}
       </div>
     </div>
   );
