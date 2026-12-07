@@ -74,6 +74,7 @@ export default function AIChat({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
 
   const hasKey = getStoredKey().length > 0;
   const sortedMessages = [...messages].sort(
@@ -86,6 +87,14 @@ export default function AIChat({
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, sending]);
+
+  // Grow the composer with its content, up to a sensible maximum height.
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
 
   const send = async () => {
     const text = input.trim();
@@ -291,19 +300,22 @@ export default function AIChat({
       )}
 
       <div className="sticky bottom-[calc(5.4rem+env(safe-area-inset-bottom))] rounded-3xl border border-white/10 bg-night-950/95 p-3 pb-2 shadow-xl backdrop-blur">
-        <div className="flex gap-2">
-          <input
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={composerRef}
+            rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 send();
               }
             }}
             placeholder="Write what's on your mind…"
             disabled={sending || !hasKey}
-            className="!py-3.5"
+            aria-label="Chat message"
+            className="!py-3.5 resize-none max-h-40 overflow-y-auto"
           />
           <button
             onClick={send}
