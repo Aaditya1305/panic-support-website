@@ -37,6 +37,8 @@ Panic Support Website is built around the idea that people managing panic and an
 - Episode Tracker for symptom history and recovery log
 - Optional Faith Corner with verified, sourced religious passages and recitations
 - AI-powered reflection chat using the user's own OpenRouter API key
+- Emergency Map to find nearby places and contacts in a crisis
+- Emergency email contacts, saved only on the device, for one-tap outreach
 - Settings for appearance, text size, safety plan, data export, and cleanup
 
 ## Tech stack
@@ -108,8 +110,11 @@ The repository enforces a per-user data model under `users/{uid}/...`; this is l
 npx firebase-tools login
 npx firebase-tools use YOUR_FIREBASE_PROJECT_ID
 npm run build
+npx firebase-tools deploy --only firestore:rules
 npx firebase-tools deploy --only hosting
 ```
+
+Deploy `firestore.rules` with (or before) the hosting deploy so per-user data access is locked down from the start.
 
 If you have not initialized hosting yet, run:
 
@@ -133,7 +138,9 @@ Set `VITE_FIREBASE_*` environment variables in the Vercel project settings if yo
 
 - User data is stored in Firestore under `users/{uid}/...`.
 - The checked-in rule file restricts access so each signed-in user only sees their own data.
-- The AI chat uses the user's own OpenRouter API key, which is stored in the browser and not committed to git.
+- The AI chat uses the user's own OpenRouter API key. By default the key and model are stored only in this browser (localStorage). If the user opts into account sync in Settings, the key and model are copied to the user's private Firestore settings document so other signed-in devices can load them automatically.
+- Emergency email contacts are stored only in the browser and are never uploaded.
+- Appearance settings (theme and text size) are stored only in the browser.
 - Do not commit real `.env` files, JSON exports, or user data.
 - Verify that no secrets or personal information remain in the git history before making the repository public.
 
@@ -160,7 +167,6 @@ This project is licensed under the MIT License. See the `LICENSE` file for detai
 ## Suggested next steps
 
 - Add `SECURITY.md`
-- Add `CONTRIBUTING.md`
 - Add `CODE_OF_CONDUCT.md`
 - Run a dependency security audit
 - Add CI checks for lint and build
