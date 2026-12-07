@@ -164,17 +164,26 @@ export default function PracticeStudio() {
   const [openSteps, setOpenSteps] = useState<string | null>(null);
   const [trackingError, setTrackingError] = useState('');
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  const query = search.trim();
+  const normalizedQuery = query.toLowerCase();
+  const filteredTechniques = useMemo(() => {
     const base = filter === 'all'
       ? TECHNIQUES
       : TECHNIQUES.filter((t) => t.category === filter);
-    return q
+    return normalizedQuery
       ? base.filter((t) =>
-          `${t.name} ${t.short} ${t.steps.join(' ')}`.toLowerCase().includes(q),
+          `${t.name} ${t.short} ${t.steps.join(' ')}`.toLowerCase().includes(normalizedQuery),
         )
       : base;
-  }, [filter, search]);
+  }, [filter, normalizedQuery]);
+  const filteredMeditations = useMemo(
+    () => normalizedQuery
+      ? MEDITATIONS.filter((meditation) =>
+          `${meditation.title} ${meditation.description}`.toLowerCase().includes(normalizedQuery),
+        )
+      : MEDITATIONS,
+    [normalizedQuery],
+  );
 
   // Sessions grouped by technique for tracking
   const sessionsByTechnique = useMemo(() => {
@@ -253,19 +262,26 @@ export default function PracticeStudio() {
         </p>
       )}
 
-      {/* Quick search box for techniques and meditations */}
       <label className="relative mb-4 block">
-        <span className="sr-only">Search techniques</span>
+        <span className="sr-only">Search techniques and meditations</span>
         <input
+          type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search techniques…"
+          placeholder="Search techniques and meditations…"
           className="w-full !py-3 pl-10 pr-4 text-sm rounded-2xl border border-white/10 bg-night-900/70 text-mist-100 placeholder:text-mist-600 focus:border-glow-400/40 focus:outline-none"
         />
         <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-500" />
       </label>
 
-      <div className="flex gap-2 overflow-x-auto pb-3 mb-4 -mx-4 px-4">
+      <p id="practice-technique-categories" className="mb-2 text-sm text-mist-500">
+        Technique categories
+      </p>
+      <div
+        role="group"
+        aria-labelledby="practice-technique-categories"
+        className="flex gap-2 overflow-x-auto pb-3 mb-4 -mx-4 px-4"
+      >
         {TECHNIQUE_CATEGORIES.map((c) => (
           <Chip
             key={c.id}
@@ -277,22 +293,24 @@ export default function PracticeStudio() {
         ))}
       </div>
 
-      {filtered.length === 0 && (
-        <Card>
-          <EmptyState
-            icon={<IconLeaf className="w-5 h-5" />}
-            title="Nothing matches"
-            body={
-              search
-                ? `No techniques found for “${search.trim()}”. Try a different word or clear the search.`
-                : 'Try another category.'
-            }
-          />
-        </Card>
-      )}
+      <div role="status">
+        {filteredTechniques.length === 0 && filteredMeditations.length === 0 && (
+          <Card>
+            <EmptyState
+              icon={<IconLeaf className="w-5 h-5" />}
+              title="Nothing matches"
+              body={
+                query
+                  ? `No techniques or meditations match “${query}”. Try a different word, clear the search, or change the technique category.`
+                  : 'Try another technique category.'
+              }
+            />
+          </Card>
+        )}
+      </div>
 
       <div className="space-y-3 mb-10">
-        {filtered.map((t) => {
+        {filteredTechniques.map((t) => {
           const todayCount = countToday(t.id);
           const totalCount = countTotal(t.id);
           const dates = practiceDates(t.id);
@@ -367,11 +385,13 @@ export default function PracticeStudio() {
         })}
       </div>
 
-      <SectionTitle sub="Listen to a guided meditation. Each time you finish, its date and session count are saved.">
-        Guided meditations
-      </SectionTitle>
+      {filteredMeditations.length > 0 && (
+        <SectionTitle sub="Listen to a guided meditation. Each time you finish, its date and session count are saved.">
+          Guided meditations
+        </SectionTitle>
+      )}
       <div className="space-y-3">
-        {MEDITATIONS.map((m) => {
+        {filteredMeditations.map((m) => {
           const todayCount = countToday(m.id);
           const totalCount = countTotal(m.id);
           const history = recentPracticeCounts(m.id);
