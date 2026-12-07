@@ -70,6 +70,7 @@ export default function Settings() {
 
   const [exportMsg, setExportMsg] = useState('');
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const [wipeWord, setWipeWord] = useState('');
 
   useEffect(() => {
     setKeySaved(getStoredKey().length > 0);
@@ -243,6 +244,7 @@ export default function Settings() {
     await wipeUserData(uid);
     await clearSyncedSettings(uid);
     setConfirmWipe(false);
+    setWipeWord('');
     // Also clear local chat settings for a full reset.
     localStorage.removeItem(KEY_STORAGE);
     localStorage.removeItem(MODEL_STORAGE);
@@ -524,13 +526,31 @@ export default function Settings() {
                 This permanently deletes every journal entry, episode, note and
                 message. This cannot be undone.
               </p>
+              <p className="text-xs text-mist-500 mb-1.5">
+                Type <span className="font-semibold text-mist-100">DELETE</span> to confirm.
+              </p>
+              <input
+                type="text"
+                value={wipeWord}
+                onChange={(event) => setWipeWord(event.target.value)}
+                placeholder="DELETE"
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full mb-3"
+              />
               <div className="flex gap-2">
-                <GhostButton onClick={() => setConfirmWipe(false)}>
+                <GhostButton
+                  onClick={() => {
+                    setConfirmWipe(false);
+                    setWipeWord('');
+                  }}
+                >
                   Cancel
                 </GhostButton>
                 <button
                   onClick={doWipe}
-                  className="w-full rounded-2xl bg-rosesoft-300/80 hover:bg-rosesoft-300 text-night-950 text-sm font-semibold px-4 py-2.5"
+                  disabled={wipeWord !== 'DELETE'}
+                  className="w-full rounded-2xl bg-rosesoft-300/80 hover:bg-rosesoft-300 text-night-950 text-sm font-semibold px-4 py-2.5 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Yes, delete everything
                 </button>
