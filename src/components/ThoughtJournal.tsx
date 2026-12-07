@@ -75,6 +75,12 @@ export default function ThoughtJournal() {
   const uid = user?.uid ?? null;
   const { items, loading } = useCollection<ThoughtRecord>(uid, 'thoughtRecords');
 
+  // The hook returns documents oldest-first; show the journal newest-first
+  // without mutating the hook's array. The id tie-breaker keeps the order stable.
+  const newestFirst = [...items].sort(
+    (a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id),
+  );
+
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -172,7 +178,7 @@ export default function ThoughtJournal() {
         </Card>
       ) : (
         <div className="space-y-3">
-          {items.map((r) => (
+          {newestFirst.map((r) => (
             <Card key={r.id}>
               <p className="text-xs text-mist-600 mb-2">{fmtDateTime(r.createdAt)}</p>
               <p className="text-sm mb-1">
