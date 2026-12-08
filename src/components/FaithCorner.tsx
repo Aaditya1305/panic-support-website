@@ -376,7 +376,7 @@ export default function FaithCorner() {
                   <p className="text-sm text-mist-100 whitespace-pre-line">{g.text}</p>
                   <button
                     onClick={() => remove(g.id)}
-                    className="text-xs text-rosesoft-300/80 mt-2"
+                    className="inline-flex min-h-11 items-center px-2 text-xs text-rosesoft-300/80 mt-2"
                   >
                     Delete
                   </button>
@@ -393,7 +393,7 @@ export default function FaithCorner() {
                   <p className="text-sm text-mist-100 whitespace-pre-line">{n.text}</p>
                   <button
                     onClick={() => remove(n.id)}
-                    className="text-xs text-rosesoft-300/80 mt-2"
+                    className="inline-flex min-h-11 items-center px-2 text-xs text-rosesoft-300/80 mt-2"
                   >
                     Delete
                   </button>

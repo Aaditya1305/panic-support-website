@@ -309,7 +309,7 @@ export default function EpisodeTracker() {
               )}
               <button
                 onClick={() => remove(e.id)}
-                className="text-xs text-rosesoft-300/80 mt-3"
+                className="inline-flex min-h-11 items-center px-2 text-xs text-rosesoft-300/80 mt-3"
               >
                 Delete
               </button>

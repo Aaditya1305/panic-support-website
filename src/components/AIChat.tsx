@@ -307,7 +307,7 @@ export default function AIChat({
         sub="A CBT reflection companion. Not a therapist, not medical advice."
         action={
           messages.length > 0 ? (
-            <button onClick={clearChat} className="text-xs text-mist-600 shrink-0 mt-2">
+            <button onClick={clearChat} className="inline-flex min-h-11 items-center px-2 text-xs text-mist-600 shrink-0 mt-2">
               Clear
             </button>
           ) : undefined

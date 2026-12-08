@@ -347,7 +347,7 @@ export default function Settings() {
             <span className="text-sm text-glow-300">●●●●●●●● saved ✓</span>
             <button
               onClick={clearKey}
-              className="text-xs text-rosesoft-300/80"
+              className="inline-flex min-h-11 items-center px-2 text-xs text-rosesoft-300/80"
             >
               Remove key
             </button>

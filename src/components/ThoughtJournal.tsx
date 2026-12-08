@@ -202,13 +202,13 @@ export default function ThoughtJournal() {
               <div className="flex gap-2 mt-3">
                 <button
                   onClick={() => startEdit(r)}
-                  className="text-xs text-glow-300"
+                  className="inline-flex min-h-11 items-center px-2 text-xs text-glow-300"
                 >
                   Edit
                 </button>
                 <button
                   onClick={() => remove(r.id)}
-                  className="text-xs text-rosesoft-300/80"
+                  className="inline-flex min-h-11 items-center px-2 text-xs text-rosesoft-300/80"
                 >
                   Delete
                 </button>
