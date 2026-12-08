@@ -378,6 +378,7 @@ export function EmergencyMap() {
 
       {location && mapView && status !== 'idle' && (
         <Card className="mb-4 overflow-hidden !p-2">
+          <div className="relative">
           <svg
             viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
             className="block w-full rounded-2xl bg-night-900"
@@ -395,27 +396,45 @@ export function EmergencyMap() {
                 height={TILE_SIZE}
               />
             ))}
-            {hospitals.map((hospital, index) => {
-              const { x, y } = mapView.toSvg(hospital);
-              return (
-                <g key={hospital.id} transform={`translate(${x} ${y})`}>
-                  <circle r="12" fill="#9f3948" stroke="white" strokeWidth="3" />
-                  <text y="4" textAnchor="middle" fontSize="11" fontWeight="bold" fill="white">
-                    {index + 1}
-                  </text>
-                </g>
-              );
-            })}
-            {(() => {
-              const { x, y } = mapView.toSvg(location);
-              return (
-                <g transform={`translate(${x} ${y})`}>
-                  <circle r="12" fill="#1976d2" stroke="white" strokeWidth="3" />
-                  <circle r="4" fill="white" />
-                </g>
-              );
-            })()}
           </svg>
+          {/* Markers are HTML overlays, not SVG shapes: the SVG viewBox is
+              768 units wide, so SVG marker text shrank to a few pixels on
+              phones and the numbers were unreadable (and easily confused
+              with the red hospital crosses baked into the map tiles).
+              Fixed-size badges keep the list number readable at any width. */}
+          {hospitals.map((hospital, index) => {
+            const { x, y } = mapView.toSvg(hospital);
+            return (
+              <span
+                key={hospital.id}
+                aria-hidden="true"
+                title={hospital.name}
+                className="absolute grid h-8 w-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-white bg-[#9f3948] text-sm font-bold text-white shadow-md"
+                style={{
+                  left: `${(x / MAP_WIDTH) * 100}%`,
+                  top: `${(y / MAP_HEIGHT) * 100}%`,
+                }}
+              >
+                {index + 1}
+              </span>
+            );
+          })}
+          {(() => {
+            const { x, y } = mapView.toSvg(location);
+            return (
+              <span
+                aria-hidden="true"
+                className="absolute grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-white bg-[#1976d2] shadow-md"
+                style={{
+                  left: `${(x / MAP_WIDTH) * 100}%`,
+                  top: `${(y / MAP_HEIGHT) * 100}%`,
+                }}
+              >
+                <span className="h-2 w-2 rounded-full bg-white" />
+              </span>
+            );
+          })()}
+          </div>
           <div className="flex flex-wrap gap-x-4 gap-y-2 px-2 pt-3 text-xs text-mist-500">
             <span className="inline-flex items-center gap-2">
               <span className="h-3 w-3 rounded-full bg-blue-600" />
@@ -424,12 +443,14 @@ export function EmergencyMap() {
                 ? ` (approx. within ${Math.round(location.accuracy)} m)`
                 : ''}
             </span>
-            <span className="inline-flex items-center gap-2">
-              <span className="grid h-4 w-4 place-items-center rounded-full bg-rosesoft-300 text-[9px] font-bold text-night-950">
-                H
+            {hospitals.length > 0 && (
+              <span className="inline-flex items-center gap-2">
+                <span className="grid h-5 w-5 place-items-center rounded-full border-2 border-white bg-[#9f3948] text-[10px] font-bold text-white shadow">
+                  1
+                </span>
+                Hospital, numbered as in the list
               </span>
-              Hospital, numbered as in the list
-            </span>
+            )}
           </div>
           <p className="px-2 pt-2 text-[11px] text-mist-500">
             Map data © OpenStreetMap contributors
