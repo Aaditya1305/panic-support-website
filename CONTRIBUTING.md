@@ -20,9 +20,12 @@ Thank you for your interest in contributing to this project! Every thoughtful im
    ```
 
    Automated checks run on every pull request and push to `main` — the
-   `Typecheck and build` CI workflow installs dependencies and runs
-   `npm run build` (which typechecks). CI must pass before your pull
-   request can be merged.
+   `Typecheck and build` CI workflow installs dependencies, typechecks
+   with `tsc -b`, then builds with Vite. CI must pass before your pull
+   request can be merged; this is a maintainer policy, not yet a
+   branch-protection required check. Pull requests opened before CI was
+   added get the check on their next push, so please update your branch
+   if no CI run appears.
 
 ## How to Submit a Pull Request
 
