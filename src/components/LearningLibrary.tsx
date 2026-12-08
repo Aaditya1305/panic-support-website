@@ -138,6 +138,8 @@ export default function LearningLibrary() {
           </div>
           <input
             type="range"
+            aria-label="Reading progress"
+            aria-valuetext={`${fav?.progress ?? 0}%`}
             min={0}
             max={100}
             step={10}
@@ -287,7 +289,8 @@ export default function LearningLibrary() {
                 <button
                   onClick={() => toggleFavorite('book', b.id)}
                   aria-label={fav ? 'Remove from favorites' : 'Save to favorites'}
-                  className={`px-1 ${
+                  aria-pressed={Boolean(fav)}
+                  className={`inline-grid min-h-11 min-w-11 shrink-0 place-items-center ${
                     fav ? 'text-glow-300' : 'text-mist-600 hover:text-mist-300'
                   }`}
                 >
