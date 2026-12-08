@@ -2,7 +2,7 @@
  * Responsive navigation: a collapsible vertical sidebar on desktop and a
  * compact bottom bar with a secondary-screen menu on small screens.
  */
-import type { ComponentType } from 'react';
+import { useCallback, useEffect, useId, useRef, type ComponentType } from 'react';
 import type { MoreView, TabId } from '../types';
 import {
   IconBook,
@@ -77,6 +77,31 @@ export default function TabBar({
   navExpanded: boolean;
   onNavToggle: () => void;
 }) {
+  const morePanelId = useId();
+  const moreTrigger = useRef<HTMLButtonElement>(null);
+  const firstMoreItem = useRef<HTMLButtonElement>(null);
+
+  const dismissMore = useCallback(() => {
+    onMoreOpen(false);
+    moreTrigger.current?.focus();
+  }, [onMoreOpen]);
+
+  useEffect(() => {
+    if (moreOpen) firstMoreItem.current?.focus();
+  }, [moreOpen]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        dismissMore();
+      }
+    };
+    document.addEventListener('keydown', onEscape);
+    return () => document.removeEventListener('keydown', onEscape);
+  }, [moreOpen, dismissMore]);
+
   const desktopButton = (entry: NavEntry) => {
     const active = 'tab' in entry ? tab === entry.tab && moreView === null : moreView === entry.view;
     return (
@@ -99,18 +124,22 @@ export default function TabBar({
 
   return (
     <>
-      {moreOpen && (
         <div
+          hidden={!moreOpen}
           className="fixed inset-0 z-40 bg-mist-50/25 backdrop-blur-[2px] lg:hidden"
-          onClick={() => onMoreOpen(false)}
+          onClick={dismissMore}
         >
-          <div
+          <nav
+            id={morePanelId}
+            aria-label="More navigation"
             className="absolute bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-3 right-3 rounded-3xl border border-night-700 bg-night-800 p-2 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
-            {MORE_ITEMS.map((item) => (
+            {MORE_ITEMS.map((item, index) => (
               <button
                 key={item.view}
+                ref={index === 0 ? firstMoreItem : undefined}
+                type="button"
                 onClick={() => onMoreSelect(item.view)}
                 className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left text-mist-50 hover:bg-white/40"
               >
@@ -123,9 +152,8 @@ export default function TabBar({
                 </span>
               </button>
             ))}
-          </div>
+          </nav>
         </div>
-      )}
 
       <aside
         aria-label="Main navigation"
@@ -169,9 +197,11 @@ export default function TabBar({
               return (
                 <button
                   key={item.id}
-                  onClick={() => item.id === 'more' ? onMoreOpen(!moreOpen) : onTab(item.id)}
+                  ref={item.id === 'more' ? moreTrigger : undefined}
+                  onClick={() => item.id === 'more' ? (moreOpen ? dismissMore() : onMoreOpen(true)) : onTab(item.id)}
                   aria-current={active && item.id !== 'more' ? 'page' : undefined}
                   aria-expanded={item.id === 'more' ? moreOpen : undefined}
+                  aria-controls={item.id === 'more' ? morePanelId : undefined}
                   className={`relative flex flex-col items-center gap-1 py-2 text-[10px] font-medium tracking-wide ${
                     active ? 'text-mist-50' : 'text-mist-300 hover:text-mist-50'
                   }`}
