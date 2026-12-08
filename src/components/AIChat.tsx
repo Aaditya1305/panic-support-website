@@ -17,7 +17,7 @@ import {
 import { addItem, deleteItem } from '../lib/db';
 import type { ChatMessage } from '../types';
 import { Card, EmptyState, GhostButton, PageHeader, SafetyNote, Screen } from './ui';
-import { IconChat, IconKey, IconSend, IconSent } from './icons';
+import { IconChat, IconKey, IconMic, IconSend, IconSent, IconSpeaker } from './icons';
 
 /** Render a local date and time so older messages are unambiguous. */
 function formatDateTime(ts: number): string {
@@ -57,6 +57,39 @@ interface ApiMsg {
   content: string;
 }
 
+/* Minimal Web Speech API types (not in every TS DOM lib version). */
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  [index: number]: SpeechRecognitionAlternativeLike;
+}
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: { length: number; [index: number]: SpeechRecognitionResultLike };
+}
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
 export default function AIChat({
   onSettings,
 }: {
@@ -73,8 +106,19 @@ export default function AIChat({
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [listening, setListening] = useState(false);
+  const [speakReplies, setSpeakReplies] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceBaseRef = useRef('');
+  const [voiceSupported] = useState(
+    () => typeof window !== 'undefined' && getSpeechRecognitionCtor() !== null,
+  );
+  const [speechSupported] = useState(
+    () => typeof window !== 'undefined' && 'speechSynthesis' in window,
+  );
 
   const hasKey = getStoredKey().length > 0;
   const sortedMessages = [...messages].sort(
@@ -96,6 +140,71 @@ export default function AIChat({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [input]);
 
+  // Never leave the microphone or spoken reply running after leaving chat.
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.abort();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    };
+  }, []);
+
+  const stopSpeaking = () => {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    setSpeaking(false);
+  };
+
+  const speak = (text: string) => {
+    if (!speechSupported) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 0.95;
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const toggleListening = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+    setError('');
+    stopSpeaking();
+    const recognition = new Ctor();
+    recognition.lang = navigator.language || 'en-US';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    voiceBaseRef.current = input.trim();
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i += 1) {
+        transcript += event.results[i][0]?.transcript ?? '';
+      }
+      const base = voiceBaseRef.current;
+      setInput(base ? `${base} ${transcript.trim()}` : transcript.trim());
+    };
+    recognition.onerror = (event) => {
+      setListening(false);
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        setError('Microphone access was blocked. You can allow it in your browser settings, or keep typing.');
+      } else if (event.error !== 'aborted') {
+        setError('Voice input stopped. Please try again, or keep typing.');
+      }
+    };
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+      setError('Voice input could not start. Please try again, or keep typing.');
+    }
+  };
+
   const send = async () => {
     const text = input.trim();
     if (!uid || !text || sending) return;
@@ -109,13 +218,6 @@ export default function AIChat({
     setInput('');
     try {
       const now = Date.now();
-      // Save the user's message first.
-      await addItem(uid, 'chatMessages', {
-        role: 'user',
-        content: text,
-        timestamp: now,
-      });
-
       // Build a short history window for context.
       // Use the same chronological order shown in the transcript.
       const history: ApiMsg[] = sortedMessages
@@ -156,12 +258,22 @@ export default function AIChat({
       const reply: string =
         data?.choices?.[0]?.message?.content?.trim() ||
         'I could not generate a reply just now. Please try again.';
+      // Save only after a successful reply, so retrying a failed send does
+      // not duplicate the user's message in the saved history.
+      await addItem(uid, 'chatMessages', {
+        role: 'user',
+        content: text,
+        timestamp: now,
+      });
       await addItem(uid, 'chatMessages', {
         role: 'assistant',
         content: reply,
         timestamp: Date.now(),
       });
+      if (speakReplies) speak(reply);
     } catch (e) {
+      // Restore the draft so the user can retry without retyping.
+      setInput(text);
       setError(
         e instanceof Error
           ? e.message
@@ -174,9 +286,16 @@ export default function AIChat({
 
   const clearChat = async () => {
     if (!uid || !window.confirm('Delete the whole chat history?')) return;
-    // Delete one by one (simple and safe for a personal app).
-    for (const m of messages) {
-      await deleteItem(uid, 'chatMessages', m.id);
+    stopSpeaking();
+    recognitionRef.current?.abort();
+    setError('');
+    try {
+      // Delete one by one (simple and safe for a personal app).
+      for (const m of messages) {
+        await deleteItem(uid, 'chatMessages', m.id);
+      }
+    } catch {
+      setError('Some chat history could not be deleted. Please check your connection and try again.');
     }
   };
 
@@ -271,6 +390,17 @@ export default function AIChat({
                   {m.role === 'user' ? 'You' : 'Reflection companion'}
                 </p>
                 {m.content}
+                {m.role === 'assistant' && speechSupported && (
+                  <button
+                    type="button"
+                    onClick={() => (speaking ? stopSpeaking() : speak(m.content))}
+                    className="mt-2 flex items-center gap-1.5 text-xs font-medium text-glow-300 hover:text-glow-400"
+                    aria-label={speaking ? 'Stop spoken reply' : 'Listen to this reply'}
+                  >
+                    <IconSpeaker className="h-3.5 w-3.5" />
+                    {speaking ? 'Stop' : 'Listen'}
+                  </button>
+                )}
                 <div
                   className={`mt-1.5 flex items-center justify-end gap-1 text-[10px] uppercase tracking-wide ${
                     m.role === 'user' ? 'text-glow-300/70' : 'text-mist-600'
@@ -294,13 +424,34 @@ export default function AIChat({
       </div>
 
       {error && (
-        <p className="text-sm text-rosesoft-300 bg-rosesoft-300/10 border border-rosesoft-300/25 rounded-2xl px-3.5 py-2.5 mb-3">
+        <p role="alert" className="text-sm text-rosesoft-300 bg-rosesoft-300/10 border border-rosesoft-300/25 rounded-2xl px-3.5 py-2.5 mb-3">
           {error}
         </p>
       )}
 
       <div className="sticky bottom-[calc(5.4rem+env(safe-area-inset-bottom))] rounded-3xl border border-white/10 bg-night-950/95 p-3 pb-2 shadow-xl backdrop-blur">
         <div className="flex items-end gap-2">
+          <button
+            type="button"
+            onClick={toggleListening}
+            disabled={sending || !hasKey || !voiceSupported}
+            aria-pressed={listening}
+            aria-label={listening ? 'Stop voice input' : 'Start voice input'}
+            title={
+              voiceSupported
+                ? listening
+                  ? 'Stop voice input'
+                  : 'Speak instead of typing'
+                : 'Voice input is not available in this browser'
+            }
+            className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl border disabled:opacity-50 ${
+              listening
+                ? 'border-rosesoft-300/50 bg-rosesoft-300/15 text-rosesoft-300'
+                : 'border-glow-400/30 bg-glow-500/10 text-glow-300 hover:bg-glow-500/20'
+            }`}
+          >
+            <IconMic className="h-5 w-5" />
+          </button>
           <textarea
             ref={composerRef}
             rows={1}
@@ -325,6 +476,42 @@ export default function AIChat({
           >
             <IconSend className="w-5 h-5" />
           </button>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {speechSupported && (
+            <button
+              type="button"
+              aria-pressed={speakReplies}
+              onClick={() => {
+                if (speakReplies) stopSpeaking();
+                setSpeakReplies(!speakReplies);
+              }}
+              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
+                speakReplies
+                  ? 'border-glow-400/50 bg-glow-500/20 text-glow-300'
+                  : 'border-white/10 text-mist-500 hover:text-mist-300'
+              }`}
+            >
+              <IconSpeaker className="h-3.5 w-3.5" />
+              Voice replies {speakReplies ? 'on' : 'off'}
+            </button>
+          )}
+          {speaking && (
+            <button
+              type="button"
+              onClick={stopSpeaking}
+              className="rounded-full border border-rosesoft-300/40 px-3 py-1.5 text-xs font-medium text-rosesoft-300"
+            >
+              Stop speaking
+            </button>
+          )}
+          <p className="text-[11px] leading-relaxed text-mist-600" role="status">
+            {listening
+              ? 'Listening… tap the microphone again to stop, then review the text before sending.'
+              : voiceSupported
+                ? 'Voice is opt-in push-to-talk. The app does not record or store audio; your browser may process speech to text, and only the text you send is saved.'
+                : 'Voice input is not available in this browser. Typing still works as usual.'}
+          </p>
         </div>
         <GhostButton onClick={onSettings} className="mt-2 !py-1.5 !text-xs">
           {hasKey ? 'Change API key / model in Settings' : 'Open chat settings'}
