@@ -351,6 +351,7 @@ export default function PracticeStudio() {
               <button
                 className="text-sm text-glow-300 mt-1"
                 onClick={() => setOpenSteps(openSteps === t.id ? null : t.id)}
+                aria-expanded={openSteps === t.id}
               >
                 {openSteps === t.id ? 'Hide steps' : 'Show steps'}
               </button>

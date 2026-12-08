@@ -89,6 +89,7 @@ function BreathingGuide() {
             <button
               key={p.id}
               onClick={() => setPatternId(p.id)}
+              aria-pressed={patternId === p.id}
               className={`rounded-full border px-4 py-2 text-sm font-medium ${
                 patternId === p.id
                   ? 'border-glow-400 bg-glow-500/15 text-glow-300'

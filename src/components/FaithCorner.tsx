@@ -328,6 +328,7 @@ export default function FaithCorner() {
             <button
               key={k.id}
               onClick={() => setKind(k.id)}
+              aria-pressed={kind === k.id}
               className={`flex-1 rounded-2xl border text-sm font-medium py-2.5 ${
                 kind === k.id
                   ? 'border-glow-400/50 bg-glow-500/15 text-glow-300'
