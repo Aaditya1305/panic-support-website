@@ -227,24 +227,42 @@ export default function PanicMode({
   const [card, setCard] = useState<CopingCard>(DEFAULT_CARD);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  const [cardError, setCardError] = useState('');
+  const [cardLoadFailed, setCardLoadFailed] = useState(false);
+  const [savingCard, setSavingCard] = useState(false);
 
   useEffect(() => {
     if (!user) return;
-    getUserDoc<CopingCard>(user.uid, 'copingCards', 'default').then((c) => {
-      if (c) setCard(c);
-    });
+    getUserDoc<CopingCard>(user.uid, 'copingCards', 'default')
+      .then((c) => {
+        if (c) setCard(c);
+      })
+      .catch(() => {
+        // Keep the default card visible, but do not let an edit overwrite a
+        // saved card that simply failed to load.
+        setCardLoadFailed(true);
+        setCardError('Your saved coping card could not be loaded. Editing is paused so it is not overwritten — please reopen this space when your connection is back.');
+      });
   }, [user]);
 
   const saveCard = async () => {
-    if (!user) return;
+    if (!user || savingCard) return;
     const next: CopingCard = {
       title: 'My coping card',
       steps: draft.trim() || DEFAULT_CARD.steps,
       updatedAt: Date.now(),
     };
-    await setUserDoc(user.uid, 'copingCards', 'default', next);
-    setCard(next);
-    setEditing(false);
+    setSavingCard(true);
+    setCardError('');
+    try {
+      await setUserDoc(user.uid, 'copingCards', 'default', next);
+      setCard(next);
+      setEditing(false);
+    } catch {
+      setCardError('Your coping card could not be saved. Your draft is still here — please check your connection and try again.');
+    } finally {
+      setSavingCard(false);
+    }
   };
 
   return (
@@ -279,7 +297,7 @@ export default function PanicMode({
               <IconJournal className="w-4 h-4 text-glow-300" />
               My coping card
             </h2>
-            {!guest && (
+            {!guest && !cardLoadFailed && (
               <button
                 className="text-xs text-glow-300"
                 onClick={() => {
@@ -291,6 +309,11 @@ export default function PanicMode({
               </button>
             )}
           </div>
+          {cardError && (
+            <p role="alert" className="mb-3 rounded-2xl border border-rosesoft-300/25 bg-rosesoft-300/10 px-3.5 py-2.5 text-sm text-rosesoft-300">
+              {cardError}
+            </p>
+          )}
           {editing ? (
             <>
               <Field label="Write this when you are calm, read it when you need it.">
@@ -300,7 +323,9 @@ export default function PanicMode({
                   onChange={(e) => setDraft(e.target.value)}
                 />
               </Field>
-              <PrimaryButton onClick={saveCard}>Save coping card</PrimaryButton>
+              <PrimaryButton onClick={saveCard} disabled={savingCard}>
+                {savingCard ? 'Saving…' : 'Save coping card'}
+              </PrimaryButton>
             </>
           ) : (
             <p className="text-sm text-mist-300 whitespace-pre-line leading-relaxed">
