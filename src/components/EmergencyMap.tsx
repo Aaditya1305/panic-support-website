@@ -19,13 +19,18 @@ interface Hospital {
   distanceKm: number;
 }
 
-interface OverpassElement {
-  type: string;
-  id: number;
-  lat?: number;
-  lon?: number;
-  center?: { lat: number; lon: number };
-  tags?: Record<string, string>;
+interface NominatimPlace {
+  place_id: number;
+  osm_type?: string;
+  osm_id?: number;
+  lat: string;
+  lon: string;
+  category?: string;
+  type?: string;
+  name?: string;
+  display_name?: string;
+  address?: Record<string, string>;
+  extratags?: Record<string, string>;
 }
 
 type Status = 'idle' | 'locating' | 'searching' | 'done' | 'error';
@@ -38,16 +43,14 @@ const MAP_HEIGHT = TILE_SIZE * 2;
 // 20 km. Expand only when too few hospitals were found.
 const SEARCH_RADII_METRES = [5_000, 20_000, 50_000];
 const MAX_RESULTS = 6;
-// The main Overpass instance discourages direct website use and is often
-// slow; private.coffee is a global public instance that allows it. Keep the
-// main instance only as a fallback if the first search fails.
-const OVERPASS_ENDPOINTS = [
-  'https://overpass.private.coffee/api/interpreter',
-  // Global public instance run as a public test; useful fallback when the
-  // first instance is busy.
-  'https://overpass.osm.jp/api/interpreter',
-  'https://overpass-api.de/api/interpreter',
-];
+// Hospital search uses Nominatim (OpenStreetMap's geocoder), not Overpass.
+// Verified 2026-12-08 from Dhaka coordinates: the public Overpass instances
+// timed out / closed the connection on this app's 5 km query, while
+// Nominatim answered in ~1-2 s with CORS `Access-Control-Allow-Origin: *`,
+// so it works directly from the browser. Respect its usage policy: one
+// request at a time, at most one per second (the expansion loop below
+// waits between radii), results only for this lookup, nothing stored.
+const NOMINATIM_SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
 const MAPS_FALLBACK_URL = 'https://www.google.com/maps/search/hospital+near+me/';
 
 function worldPoint({ latitude, longitude }: Location, zoom: number) {
@@ -86,41 +89,26 @@ function cleanPhone(raw?: string) {
   return dialable.replace(/\D/g, '').length >= 6 ? first : undefined;
 }
 
-function hospitalAddress(tags: Record<string, string>) {
-  if (tags['addr:full']) return tags['addr:full'];
+function hospitalAddress(place: NominatimPlace) {
+  const address = place.address ?? {};
   const parts = [
-    [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' '),
-    tags['addr:city'] || tags['addr:town'] || tags['addr:suburb'],
+    [address.house_number, address.road].filter(Boolean).join(' '),
+    address.suburb || address.neighbourhood || address.city_district,
+    address.city || address.town || address.village,
   ].filter(Boolean);
-  return parts.length ? parts.join(', ') : undefined;
+  if (parts.length) return parts.join(', ');
+  // Fall back to the middle of the display name (skip the hospital name
+  // itself and the trailing country/postcode parts).
+  const displayParts = (place.display_name ?? '').split(',').map((part) => part.trim());
+  return displayParts.length > 2 ? displayParts.slice(1, 4).join(', ') : undefined;
 }
 
-function toHospitals(elements: OverpassElement[], current: Location): Hospital[] {
-  const hospitals = elements
-    .map((element): Hospital | null => {
-      const latitude = element.lat ?? element.center?.lat;
-      const longitude = element.lon ?? element.center?.lon;
-      if (latitude === undefined || longitude === undefined) return null;
-      const tags = element.tags ?? {};
-      const rawPhone = tags.phone || tags['contact:phone'] || tags['emergency:phone'];
-      return {
-        id: `${element.type}-${element.id}`,
-        name: tags.name || tags['name:en'] || 'Hospital (name unavailable)',
-        phone: cleanPhone(rawPhone),
-        address: hospitalAddress(tags),
-        emergency: tags.emergency === 'yes',
-        latitude,
-        longitude,
-        distanceKm: distanceKm(current, { latitude, longitude }),
-      };
-    })
-    .filter((hospital): hospital is Hospital => hospital !== null)
-    .sort((a, b) => a.distanceKm - b.distanceKm);
-
+function dedupeHospitals(hospitals: Hospital[]): Hospital[] {
+  const sorted = [...hospitals].sort((a, b) => a.distanceKm - b.distanceKm);
   // The same hospital is often mapped as a node, a building outline, and a
   // relation; without this the nearest list can repeat one hospital.
   const unique: Hospital[] = [];
-  for (const hospital of hospitals) {
+  for (const hospital of sorted) {
     const duplicate = unique.some(
       (kept) =>
         distanceKm(kept, hospital) < 0.15 &&
@@ -133,55 +121,91 @@ function toHospitals(elements: OverpassElement[], current: Location): Hospital[]
   return unique;
 }
 
+function toHospitals(
+  places: NominatimPlace[],
+  current: Location,
+  radiusMetres: number,
+): Hospital[] {
+  const hospitals = places
+    // A free-text "hospital" search can also return buildings or clinics
+    // whose name merely contains the word; keep actual hospitals only.
+    .filter((place) => place.type === 'hospital')
+    .map((place): Hospital | null => {
+      const latitude = Number(place.lat);
+      const longitude = Number(place.lon);
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+      const distance = distanceKm(current, { latitude, longitude });
+      // The viewbox is a square, so its corners reach beyond the radius.
+      if (distance * 1000 > radiusMetres) return null;
+      const extratags = place.extratags ?? {};
+      const rawPhone =
+        extratags.phone || extratags['contact:phone'] || extratags['emergency:phone'];
+      return {
+        id: `${place.osm_type ?? 'place'}-${place.osm_id ?? place.place_id}`,
+        name:
+          place.name ||
+          place.display_name?.split(',')[0]?.trim() ||
+          'Hospital (name unavailable)',
+        phone: cleanPhone(rawPhone),
+        address: hospitalAddress(place),
+        emergency: extratags.emergency === 'yes',
+        latitude,
+        longitude,
+        distanceKm: distance,
+      };
+    })
+    .filter((hospital): hospital is Hospital => hospital !== null);
+  return dedupeHospitals(hospitals);
+}
+
 async function fetchHospitals(
   current: Location,
   radiusMetres: number,
   parentSignal: AbortSignal,
 ): Promise<Hospital[]> {
-  // Keep the server-side timeout below the fetch timeout below, so a busy
-  // server answers with an error we can fall back from instead of the
-  // browser aborting first with no information.
-  const query =
-    `[out:json][timeout:10];(` +
-    `nwr["amenity"="hospital"](around:${radiusMetres},${current.latitude},${current.longitude});` +
-    `nwr["healthcare"="hospital"](around:${radiusMetres},${current.latitude},${current.longitude});` +
-    `);out tags center;`;
+  const latDelta = radiusMetres / 111_320;
+  const lonDelta =
+    radiusMetres /
+    (111_320 * Math.max(0.2, Math.cos((current.latitude * Math.PI) / 180)));
+  const params = new URLSearchParams({
+    format: 'jsonv2',
+    q: 'hospital',
+    // viewbox order is left,top,right,bottom (min lon, max lat, max lon,
+    // min lat); bounded=1 restricts results to that box.
+    viewbox: [
+      current.longitude - lonDelta,
+      current.latitude + latDelta,
+      current.longitude + lonDelta,
+      current.latitude - latDelta,
+    ].join(','),
+    bounded: '1',
+    limit: '30',
+    extratags: '1',
+    addressdetails: '1',
+  });
 
   let lastError: unknown = null;
-  // One pass over every endpoint, then one retry of the primary endpoint
-  // after a short backoff: transient 429/504/timeout failures from a busy
-  // public instance often succeed on a second attempt.
-  const attempts = [...OVERPASS_ENDPOINTS, OVERPASS_ENDPOINTS[0]];
-  for (let attempt = 0; attempt < attempts.length; attempt += 1) {
-    const endpoint = attempts[attempt];
+  // One attempt, plus a single retry after a short wait for a transient
+  // network failure. No endpoint hammering: Nominatim's policy allows at
+  // most one request per second.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     if (parentSignal.aborted) throw new DOMException('Aborted', 'AbortError');
-    if (attempt === OVERPASS_ENDPOINTS.length) {
-      await new Promise((resolve) => window.setTimeout(resolve, 1_500));
+    if (attempt > 0) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1_100));
       if (parentSignal.aborted) throw new DOMException('Aborted', 'AbortError');
     }
     const controller = new AbortController();
     const abortFromParent = () => controller.abort();
     parentSignal.addEventListener('abort', abortFromParent, { once: true });
-    const timer = window.setTimeout(() => controller.abort(), 12_000);
+    const timer = window.setTimeout(() => controller.abort(), 15_000);
     try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body: new URLSearchParams({ data: query }),
+      const response = await fetch(`${NOMINATIM_SEARCH_URL}?${params}`, {
+        headers: { Accept: 'application/json' },
         signal: controller.signal,
       });
       if (!response.ok) throw new Error(`Hospital search failed (${response.status}).`);
-      const data = (await response.json()) as {
-        elements?: OverpassElement[];
-        remark?: string;
-      };
-      // Overpass can return HTTP 200 with a remark when the query timed
-      // out or ran out of memory server-side; treat that as a failure so
-      // the next endpoint is tried instead of showing an empty result.
-      if (data.remark && /timed out|out of memory|error/i.test(data.remark)) {
-        throw new Error(`Hospital search failed (${data.remark}).`);
-      }
-      return toHospitals(data.elements ?? [], current);
+      const data = (await response.json()) as NominatimPlace[];
+      return toHospitals(Array.isArray(data) ? data : [], current, radiusMetres);
     } catch (error) {
       if (parentSignal.aborted) throw error;
       lastError = error;
@@ -267,12 +291,38 @@ export function EmergencyMap() {
           try {
             let found: Hospital[] = [];
             let foundRadiusKm = SEARCH_RADII_METRES[0] / 1000;
-            for (const radius of SEARCH_RADII_METRES) {
-              foundRadiusKm = radius / 1000;
-              found = await fetchHospitals(current, radius, controller.signal);
-              if (!isCurrent()) return;
-              setRadiusKm(radius / 1000);
-              if (found.length >= MAX_RESULTS) break;
+            let anySearchSucceeded = false;
+            let lastSearchError: unknown = null;
+            for (const [index, radius] of SEARCH_RADII_METRES.entries()) {
+              if (index > 0) {
+                // Nominatim allows at most one request per second.
+                await new Promise((resolve) => window.setTimeout(resolve, 1_100));
+                if (!isCurrent()) return;
+              }
+              try {
+                const result = await fetchHospitals(current, radius, controller.signal);
+                if (!isCurrent()) return;
+                anySearchSucceeded = true;
+                // Merge rather than replace: a wider search returns its
+                // own top results and must not drop nearer hospitals a
+                // smaller search already found.
+                found = dedupeHospitals([...found, ...result]);
+                foundRadiusKm = radius / 1000;
+                setRadiusKm(radius / 1000);
+                if (found.length >= MAX_RESULTS) break;
+              } catch (searchError) {
+                if (!isCurrent() || controller.signal.aborted) return;
+                lastSearchError = searchError;
+                // Partial results beat an error screen: a successful
+                // smaller-radius search is never discarded because a
+                // larger-radius expansion failed.
+                if (found.length > 0) break;
+              }
+            }
+            if (!anySearchSucceeded && found.length === 0) {
+              throw lastSearchError instanceof Error
+                ? lastSearchError
+                : new Error('Hospital search failed.');
             }
             if (!isCurrent()) return;
             setHospitals(found);
@@ -293,7 +343,7 @@ export function EmergencyMap() {
             }
             setStatus('error');
             setError(
-              'Could not load nearby hospitals right now. Check your connection, try again, or open a map search below.',
+              'Could not load the hospital list right now, so a Google Maps hospital search near you is shown below. You can also try again.',
             );
           }
         })();
@@ -323,6 +373,18 @@ export function EmergencyMap() {
   }, []);
 
   const loading = status === 'locating' || status === 'searching';
+
+  // If the hospital list cannot load (or none are listed) but we know the
+  // user's location, a Google Maps hospital search embed still shows a
+  // working map instead of a dead error screen.
+  const googleMapsEmbedUrl = location
+    ? `https://maps.google.com/maps?q=${encodeURIComponent(
+        `hospital near ${location.latitude},${location.longitude}`,
+      )}&output=embed`
+    : null;
+  const showGoogleMapsEmbed =
+    googleMapsEmbedUrl !== null &&
+    (status === 'error' || (status === 'done' && hospitals.length === 0));
 
   // Fit the map to the user plus every listed hospital. A fixed zoom 14
   // only covers a few kilometres, so most markers used to fall off the map.
@@ -384,7 +446,7 @@ export function EmergencyMap() {
       <PageHeader
         kicker="Emergency support"
         title="Nearby hospitals"
-        sub="Find hospitals near you. Your location is only requested when you tap the button below, is sent to the OpenStreetMap search service for this lookup, and is not saved by this app."
+        sub="Find hospitals near you. Your location is only requested when you tap the button below, is sent to the OpenStreetMap search service for this lookup (and to Google Maps only if the fallback map is shown or you tap Directions), and is not saved by this app."
       />
 
       <Card className="mb-4 border-rosesoft-300/30">
@@ -444,7 +506,22 @@ export function EmergencyMap() {
         </Card>
       )}
 
-      {location && mapView && status !== 'idle' && (
+      {showGoogleMapsEmbed && (
+        <Card className="mb-4 overflow-hidden !p-2">
+          <iframe
+            title="Google Maps search for hospitals near you"
+            src={googleMapsEmbedUrl}
+            className="block h-96 w-full rounded-2xl border-0"
+            loading="lazy"
+          />
+          <p className="px-2 pt-3 text-xs leading-relaxed text-mist-500">
+            Google Maps hospital search near your location. Your location was sent to
+            Google for this map only and is not saved by this app.
+          </p>
+        </Card>
+      )}
+
+      {location && mapView && status !== 'idle' && status !== 'error' && !(status === 'done' && hospitals.length === 0) && (
         <Card className="mb-4 overflow-hidden !p-2">
           <div className="relative">
           <svg
@@ -609,7 +686,7 @@ export function EmergencyMap() {
                       {location && (
                         <a
                           className="inline-flex min-h-11 items-center text-sm font-medium text-glow-300 underline"
-                          href={`https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${location.latitude}%2C${location.longitude}%3B${hospital.latitude}%2C${hospital.longitude}`}
+                          href={`https://www.google.com/maps/dir/?api=1&origin=${location.latitude}%2C${location.longitude}&destination=${hospital.latitude}%2C${hospital.longitude}`}
                           target="_blank"
                           rel="noreferrer"
                         >
@@ -618,7 +695,7 @@ export function EmergencyMap() {
                       )}
                       <a
                         className="inline-flex min-h-11 items-center text-sm text-glow-300 underline"
-                        href={`https://www.openstreetmap.org/?mlat=${hospital.latitude}&mlon=${hospital.longitude}#map=16/${hospital.latitude}/${hospital.longitude}`}
+                        href={`https://www.google.com/maps/search/?api=1&query=${hospital.latitude}%2C${hospital.longitude}`}
                         target="_blank"
                         rel="noreferrer"
                       >
