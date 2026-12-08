@@ -33,13 +33,19 @@ type Status = 'idle' | 'locating' | 'searching' | 'done' | 'error';
 const TILE_SIZE = 256;
 const MAP_WIDTH = TILE_SIZE * 3;
 const MAP_HEIGHT = TILE_SIZE * 2;
-const SEARCH_RADII_METRES = [20_000, 50_000];
+// Start small and cheap: in a city the nearest hospitals are within a few
+// kilometres, and a 5 km query is far lighter on the search service than
+// 20 km. Expand only when too few hospitals were found.
+const SEARCH_RADII_METRES = [5_000, 20_000, 50_000];
 const MAX_RESULTS = 6;
 // The main Overpass instance discourages direct website use and is often
 // slow; private.coffee is a global public instance that allows it. Keep the
 // main instance only as a fallback if the first search fails.
 const OVERPASS_ENDPOINTS = [
   'https://overpass.private.coffee/api/interpreter',
+  // Global public instance run as a public test; useful fallback when the
+  // first instance is busy.
+  'https://overpass.osm.jp/api/interpreter',
   'https://overpass-api.de/api/interpreter',
 ];
 const MAPS_FALLBACK_URL = 'https://www.google.com/maps/search/hospital+near+me/';
@@ -132,19 +138,31 @@ async function fetchHospitals(
   radiusMetres: number,
   parentSignal: AbortSignal,
 ): Promise<Hospital[]> {
+  // Keep the server-side timeout below the fetch timeout below, so a busy
+  // server answers with an error we can fall back from instead of the
+  // browser aborting first with no information.
   const query =
-    `[out:json][timeout:25];(` +
+    `[out:json][timeout:10];(` +
     `nwr["amenity"="hospital"](around:${radiusMetres},${current.latitude},${current.longitude});` +
     `nwr["healthcare"="hospital"](around:${radiusMetres},${current.latitude},${current.longitude});` +
     `);out tags center;`;
 
   let lastError: unknown = null;
-  for (const endpoint of OVERPASS_ENDPOINTS) {
+  // One pass over every endpoint, then one retry of the primary endpoint
+  // after a short backoff: transient 429/504/timeout failures from a busy
+  // public instance often succeed on a second attempt.
+  const attempts = [...OVERPASS_ENDPOINTS, OVERPASS_ENDPOINTS[0]];
+  for (let attempt = 0; attempt < attempts.length; attempt += 1) {
+    const endpoint = attempts[attempt];
     if (parentSignal.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (attempt === OVERPASS_ENDPOINTS.length) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1_500));
+      if (parentSignal.aborted) throw new DOMException('Aborted', 'AbortError');
+    }
     const controller = new AbortController();
     const abortFromParent = () => controller.abort();
     parentSignal.addEventListener('abort', abortFromParent, { once: true });
-    const timer = window.setTimeout(() => controller.abort(), 20_000);
+    const timer = window.setTimeout(() => controller.abort(), 12_000);
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -153,7 +171,16 @@ async function fetchHospitals(
         signal: controller.signal,
       });
       if (!response.ok) throw new Error(`Hospital search failed (${response.status}).`);
-      const data = (await response.json()) as { elements?: OverpassElement[] };
+      const data = (await response.json()) as {
+        elements?: OverpassElement[];
+        remark?: string;
+      };
+      // Overpass can return HTTP 200 with a remark when the query timed
+      // out or ran out of memory server-side; treat that as a failure so
+      // the next endpoint is tried instead of showing an empty result.
+      if (data.remark && /timed out|out of memory|error/i.test(data.remark)) {
+        throw new Error(`Hospital search failed (${data.remark}).`);
+      }
       return toHospitals(data.elements ?? [], current);
     } catch (error) {
       if (parentSignal.aborted) throw error;
@@ -171,9 +198,18 @@ export function EmergencyMap() {
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [radiusKm, setRadiusKm] = useState(SEARCH_RADII_METRES[0] / 1000);
   const requestIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  // Last successful results for this session only (in memory, never
+  // persisted), so a transient refresh failure keeps showing them instead
+  // of blanking the screen with an error.
+  const lastGoodRef = useRef<{
+    location: Location;
+    hospitals: Hospital[];
+    radiusKm: number;
+  } | null>(null);
 
   // Stop any in-flight search and ignore late results after unmount.
   useEffect(
@@ -193,8 +229,19 @@ export function EmergencyMap() {
     const isCurrent = () => requestIdRef.current === requestId;
 
     setError('');
-    setHospitals([]);
-    setLocation(null);
+    setNotice('');
+    // Keep any previous results on screen while refreshing; they are only
+    // replaced by a successful new search.
+    const restorePrevious = (message: string) => {
+      const previous = lastGoodRef.current;
+      if (!previous) return false;
+      setLocation(previous.location);
+      setHospitals(previous.hospitals);
+      setRadiusKm(previous.radiusKm);
+      setStatus('done');
+      setNotice(message);
+      return true;
+    };
 
     if (!window.isSecureContext || !navigator.geolocation) {
       setStatus('error');
@@ -219,17 +266,31 @@ export function EmergencyMap() {
         void (async () => {
           try {
             let found: Hospital[] = [];
+            let foundRadiusKm = SEARCH_RADII_METRES[0] / 1000;
             for (const radius of SEARCH_RADII_METRES) {
+              foundRadiusKm = radius / 1000;
               found = await fetchHospitals(current, radius, controller.signal);
               if (!isCurrent()) return;
               setRadiusKm(radius / 1000);
-              if (found.length > 0) break;
+              if (found.length >= MAX_RESULTS) break;
             }
             if (!isCurrent()) return;
             setHospitals(found);
             setStatus('done');
+            lastGoodRef.current = {
+              location: current,
+              hospitals: found,
+              radiusKm: foundRadiusKm,
+            };
           } catch {
             if (!isCurrent() || controller.signal.aborted) return;
+            if (
+              restorePrevious(
+                "Couldn't refresh just now, so these are your previous results. Check your connection and try Refresh location again, or open a map search below.",
+              )
+            ) {
+              return;
+            }
             setStatus('error');
             setError(
               'Could not load nearby hospitals right now. Check your connection, try again, or open a map search below.',
@@ -239,6 +300,13 @@ export function EmergencyMap() {
       },
       (locationError) => {
         if (!isCurrent()) return;
+        if (
+          restorePrevious(
+            "Couldn't get your location again, so these are your previous results. Try Refresh location again, or open a map search below.",
+          )
+        ) {
+          return;
+        }
         setStatus('error');
         setError(
           locationError.code === locationError.PERMISSION_DENIED
@@ -455,6 +523,22 @@ export function EmergencyMap() {
           <p className="px-2 pt-2 text-[11px] text-mist-500">
             Map data © OpenStreetMap contributors
           </p>
+        </Card>
+      )}
+
+      {status === 'done' && notice && (
+        <Card className="mb-4 border-rosesoft-300/30">
+          <p role="status" className="text-sm leading-relaxed text-mist-100">
+            {notice}
+          </p>
+          <a
+            className="mt-2 flex min-h-11 items-center justify-center rounded-2xl border border-white/10 px-4 text-sm font-medium text-mist-200"
+            href={MAPS_FALLBACK_URL}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open map search for hospitals near me
+          </a>
         </Card>
       )}
 
