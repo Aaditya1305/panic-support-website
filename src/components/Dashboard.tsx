@@ -2,7 +2,7 @@
  * Home dashboard: greeting, "what do you need right now" cards,
  * simple recovery metrics, and one small step for today.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useCollection } from '../hooks/useCollection';
 import type {
@@ -55,14 +55,21 @@ const MOODS: { id: MoodLog['mood']; label: string; dot: string }[] = [
   { id: 'low', label: 'Low', dot: 'bg-rosesoft-300' },
 ];
 
+/** Local calendar day as YYYY-MM-DD (not UTC, so mornings count correctly). */
+function localDateKey(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 /** Count consecutive days (ending today) present in a set of YYYY-MM-DD strings. */
 function streakOf(days: Set<string>): number {
   let streak = 0;
   const d = new Date();
-  const todayKey = d.toISOString().slice(0, 10);
-  if (!days.has(todayKey)) d.setDate(d.getDate() - 1);
+  if (!days.has(localDateKey(d))) d.setDate(d.getDate() - 1);
   while (true) {
-    const key = d.toISOString().slice(0, 10);
+    const key = localDateKey(d);
     if (!days.has(key)) break;
     streak += 1;
     d.setDate(d.getDate() - 1);
@@ -103,7 +110,7 @@ export default function Dashboard({
   const metrics = useMemo(() => {
     const days = new Set<string>();
     const push = (ts?: number) => {
-      if (ts) days.add(new Date(ts).toISOString().slice(0, 10));
+      if (ts) days.add(localDateKey(new Date(ts)));
     };
     sessions.forEach((s) => push(s.createdAt));
     records.forEach((r) => push(r.createdAt));
@@ -116,31 +123,54 @@ export default function Dashboard({
     };
   }, [sessions, records, episodes]);
 
+  const stepDoneToday = sessions.some(
+    (s) => s.kind === 'small-step' && localDateKey(new Date(s.createdAt)) === localDateKey(),
+  );
+  const [stepError, setStepError] = useState('');
+  const [markingStep, setMarkingStep] = useState(false);
+
   const markStepDone = async () => {
-    if (!uid) return;
-    await addItem(uid, 'practiceSessions', {
-      techniqueId: 'small-step',
-      kind: 'small-step',
-    });
+    if (!uid || stepDoneToday || markingStep) return;
+    setMarkingStep(true);
+    setStepError('');
+    try {
+      await addItem(uid, 'practiceSessions', {
+        techniqueId: 'small-step',
+        kind: 'small-step',
+      });
+    } catch {
+      setStepError('That could not be saved. Please check your connection and try again.');
+    } finally {
+      setMarkingStep(false);
+    }
   };
 
   // One-tap mood check-in. Shows the most recent entry today so a second tap
   // does not double-count the same feeling.
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const loggedToday = moods.find(
-    (m) => new Date(m.createdAt).toISOString().slice(0, 10) === todayKey,
-  );
-  const [selectedMood, setSelectedMood] = useState<MoodLog['mood'] | null>(
-    loggedToday?.mood ?? null,
-  );
+  const todayKey = localDateKey();
+  const loggedToday = [...moods]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .find((m) => localDateKey(new Date(m.createdAt)) === todayKey);
+  const [selectedMood, setSelectedMood] = useState<MoodLog['mood'] | null>(null);
+  const [moodError, setMoodError] = useState('');
+  const moodCardRef = useRef<HTMLDivElement>(null);
+
+  // Mood logs load asynchronously, so sync today's selection once they arrive.
+  useEffect(() => {
+    setSelectedMood(loggedToday?.mood ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loggedToday?.id]);
 
   const logMood = async (mood: MoodLog['mood']) => {
-    if (!uid) return;
+    if (!uid || mood === selectedMood) return;
+    const previous = selectedMood;
     setSelectedMood(mood);
+    setMoodError('');
     try {
       await addItem(uid, 'moodLogs', { mood });
     } catch {
-      // Silently ignore — the UI already shows the selection.
+      setSelectedMood(previous);
+      setMoodError('That check-in could not be saved. Please check your connection and try again.');
     }
   };
 
@@ -184,7 +214,8 @@ export default function Dashboard({
       title: 'See how I feel',
       body: 'One-tap mood check-in, kept private.',
       Icon: IconMood,
-      action: () => {},
+      action: () =>
+        moodCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
     },
   ];
 
@@ -239,11 +270,17 @@ export default function Dashboard({
             <p className="mb-4 leading-relaxed text-mist-100">{smallStep}</p>
             <button
               onClick={markStepDone}
-              className="inline-flex items-center gap-2 rounded-full border border-glow-400/35 bg-glow-400/15 px-4 py-2 text-sm font-medium text-glow-300 hover:bg-glow-400/25"
+              disabled={stepDoneToday || markingStep}
+              className="inline-flex items-center gap-2 rounded-full border border-glow-400/35 bg-glow-400/15 px-4 py-2 text-sm font-medium text-glow-300 hover:bg-glow-400/25 disabled:opacity-60"
             >
               <IconCheck className="h-4 w-4" />
-              Mark as done
+              {stepDoneToday ? 'Done today' : markingStep ? 'Saving…' : 'Mark as done'}
             </button>
+            {stepError && (
+              <p role="alert" className="mt-2 text-xs leading-relaxed text-rosesoft-300">
+                {stepError}
+              </p>
+            )}
             <p className="mt-3 text-xs leading-relaxed text-mist-500">
               Doing one meaningful thing, even with some anxiety present, is how
               confidence grows.
@@ -251,6 +288,7 @@ export default function Dashboard({
           </Card>
 
           {/* One-tap mood check-in — stored only under the user's account. */}
+          <div ref={moodCardRef} className="scroll-mt-6">
           <Card className="mb-4 border-glow-400/20 bg-glow-500/5">
             <h3 className="mb-3 flex items-center gap-2 font-display text-lg text-mist-50">
               <IconMood className="h-5 w-5 text-glow-300" />
@@ -278,7 +316,13 @@ export default function Dashboard({
                 ? 'Noted. Whatever you feel right now is allowed to be here.'
                 : 'A private check-in, saved only under your account. Nothing is shared.'}
             </p>
+            {moodError && (
+              <p role="alert" className="mt-2 text-xs leading-relaxed text-rosesoft-300">
+                {moodError}
+              </p>
+            )}
           </Card>
+          </div>
 
           {/* One calm line per day, chosen by date so it stays stable. */}
           <Card className="mb-4 border-glow-400/20 bg-glow-500/10">
