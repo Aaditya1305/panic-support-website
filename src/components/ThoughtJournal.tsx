@@ -181,21 +181,21 @@ export default function ThoughtJournal() {
           {newestFirst.map((r) => (
             <Card key={r.id}>
               <p className="text-xs text-mist-600 mb-2">{fmtDateTime(r.createdAt)}</p>
-              <p className="text-sm mb-1">
+              <p className="text-sm mb-1 wrap-anywhere">
                 <span className="text-mist-500">Situation: </span>
                 <span className="text-mist-100">{r.situation}</span>
               </p>
-              <p className="text-sm mb-1">
+              <p className="text-sm mb-1 wrap-anywhere">
                 <span className="text-mist-500">Thought: </span>
                 <span className="text-mist-100 italic">“{r.automaticThought}”</span>
               </p>
               {r.balancedResponse && (
-                <p className="text-sm mt-2 p-3 rounded-2xl bg-glow-500/10 border border-glow-500/20 text-mist-100 leading-relaxed">
+                <p className="text-sm mt-2 p-3 rounded-2xl bg-glow-500/10 border border-glow-500/20 text-mist-100 leading-relaxed wrap-anywhere">
                   {r.balancedResponse}
                 </p>
               )}
               {r.nextAction && (
-                <p className="text-sm text-mist-300 mt-2">
+                <p className="text-sm text-mist-300 mt-2 wrap-anywhere">
                   Next: {r.nextAction}
                 </p>
               )}

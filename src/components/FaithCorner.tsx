@@ -373,7 +373,7 @@ export default function FaithCorner() {
               {gratitude.map((g) => (
                 <Card key={g.id}>
                   <p className="text-xs text-mist-600 mb-1">{fmtDate(g.createdAt)}</p>
-                  <p className="text-sm text-mist-100 whitespace-pre-line">{g.text}</p>
+                  <p className="text-sm text-mist-100 whitespace-pre-line wrap-anywhere">{g.text}</p>
                   <button
                     onClick={() => remove(g.id)}
                     className="text-xs text-rosesoft-300/80 mt-2"
@@ -390,7 +390,7 @@ export default function FaithCorner() {
               {notes.map((n) => (
                 <Card key={n.id}>
                   <p className="text-xs text-mist-600 mb-1">{fmtDate(n.createdAt)}</p>
-                  <p className="text-sm text-mist-100 whitespace-pre-line">{n.text}</p>
+                  <p className="text-sm text-mist-100 whitespace-pre-line wrap-anywhere">{n.text}</p>
                   <button
                     onClick={() => remove(n.id)}
                     className="text-xs text-rosesoft-300/80 mt-2"

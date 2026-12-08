@@ -296,13 +296,13 @@ export default function EpisodeTracker() {
                   ` · back to normal in ~${e.minutesToNormal} min`}
               </p>
               {e.context && (
-                <p className="text-sm text-mist-300 mt-1">
+                <p className="text-sm text-mist-300 mt-1 wrap-anywhere">
                   <span className="text-mist-600">Context: </span>
                   {e.context}
                 </p>
               )}
               {e.afterwards && (
-                <p className="text-sm text-mist-300 mt-1">
+                <p className="text-sm text-mist-300 mt-1 wrap-anywhere">
                   <span className="text-mist-600">Afterwards: </span>
                   {e.afterwards}
                 </p>

@@ -169,7 +169,7 @@ export default function LearningLibrary() {
         <Card>
           <h3 className="font-semibold text-mist-100 mb-2">My notes</h3>
           {fav?.note ? (
-            <p className="text-sm text-mist-300 whitespace-pre-line mb-3 leading-relaxed">
+            <p className="text-sm text-mist-300 whitespace-pre-line wrap-anywhere mb-3 leading-relaxed">
               {fav.note}
             </p>
           ) : (
@@ -295,7 +295,7 @@ export default function LearningLibrary() {
                 </button>
               </div>
               {fav?.note && (
-                <p className="text-sm text-mist-300 mt-2 p-3 rounded-2xl bg-night-900/60 border border-white/5 whitespace-pre-line">
+                <p className="text-sm text-mist-300 mt-2 p-3 rounded-2xl bg-night-900/60 border border-white/5 whitespace-pre-line wrap-anywhere">
                   {fav.note}
                 </p>
               )}
