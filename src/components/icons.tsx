@@ -242,3 +242,23 @@ export function IconSearch({ className }: { className?: string }) {
     </Icon>
   );
 }
+
+/** Microphone for opt-in push-to-talk voice input in the AI chat. */
+export function IconMic({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" />
+    </Icon>
+  );
+}
+
+/** Speaker for optional spoken AI replies. */
+export function IconSpeaker({ className }: { className?: string }) {
+  return (
+    <Icon className={className}>
+      <path d="M4 10v4h3.5L12 18V6l-4.5 4H4z" />
+      <path d="M15.5 9.5a4 4 0 0 1 0 5M18 7a7.5 7.5 0 0 1 0 10" />
+    </Icon>
+  );
+}
